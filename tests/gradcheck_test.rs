@@ -5,6 +5,12 @@ use ndarray::Array;
 use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
+#[test]
+fn gradcheck_scale() {
+    let a = t((2, 2), vec![0.5, -0.3, 1.1, 0.2]);
+    assert_grad_check("scale", &[a], |x| x[0].scale(-2.5));
+}
+
 fn t(shape: (usize, usize), vals: Vec<f32>) -> Tensor {
     Tensor::new(Array::from_shape_vec(shape, vals).unwrap().into_dyn(), true)
 }

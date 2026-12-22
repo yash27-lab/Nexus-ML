@@ -166,6 +166,11 @@ impl Tensor {
         }
     }
 
+    /// Multiply every element by a constant without creating a scalar graph node.
+    pub fn scale(&self, factor: f32) -> Tensor {
+        self.unary_with_grad(|x| x * factor, |_, _| factor)
+    }
+
     /// ReLU activation function.
     pub fn relu(&self) -> Tensor {
         self.unary_with_grad(
