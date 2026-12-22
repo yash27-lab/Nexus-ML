@@ -27,6 +27,20 @@ fn set_flat(t: &Tensor, flat: usize, val: f32) {
     }
 }
 
+// A user-supplied objective can panic while an input is perturbed. Restore the
+// shared tensor value on both the normal path and during stack unwinding.
+struct Perturbation<'a> {
+    tensor: &'a Tensor,
+    flat: usize,
+    original: f32,
+}
+
+impl Drop for Perturbation<'_> {
+    fn drop(&mut self) {
+        set_flat(self.tensor, self.flat, self.original);
+    }
+}
+
 /// Checks the gradients of `f` w.r.t. each tensor in `inputs`.
 ///
 /// `f` maps the inputs to an output tensor; the scalar objective is `sum(out)`,
@@ -86,11 +100,16 @@ where
                 max_abs_diff = f32::INFINITY;
                 continue;
             }
+            let restore = Perturbation {
+                tensor: t,
+                flat,
+                original: orig,
+            };
             set_flat(t, flat, plus_value);
             let plus = objective(inputs);
             set_flat(t, flat, minus_value);
             let minus = objective(inputs);
-            set_flat(t, flat, orig); // restore
+            drop(restore);
 
             let numerical = (plus - minus) / width;
             let analytic = analytical[ti].iter().nth(flat).copied().unwrap_or(0.0);

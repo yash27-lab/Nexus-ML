@@ -6,6 +6,25 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn gradcheck_restores_input_after_objective_panics() {
+    let a = t((1, 1), vec![1.0]);
+    let alias = a.clone();
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        nexus_ml::gradcheck::grad_check(
+            &[a],
+            |x| {
+                assert_eq!(x[0].data()[[0, 0]], 1.0, "reject perturbed input");
+                x[0].square()
+            },
+            0.1,
+            1e-3,
+        );
+    }));
+    assert!(result.is_err());
+    assert_eq!(alias.data()[[0, 0]], 1.0);
+}
+
+#[test]
 fn gradcheck_fails_instead_of_masking_nan_differences() {
     let a = t((1, 1), vec![-1.0]);
     let result = nexus_ml::gradcheck::grad_check(&[a], |x| x[0].ln(), 1e-3, 1e-2);
