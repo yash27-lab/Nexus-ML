@@ -171,6 +171,11 @@ impl Tensor {
         self.unary_with_grad(|x| x * factor, |_, _| factor)
     }
 
+    /// Element-wise exponential.
+    pub fn exp(&self) -> Tensor {
+        self.unary_with_grad(f32::exp, |_, y| y)
+    }
+
     /// ReLU activation function.
     pub fn relu(&self) -> Tensor {
         self.unary_with_grad(
