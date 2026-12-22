@@ -33,10 +33,30 @@ fn set_flat(t: &Tensor, flat: usize, val: f32) {
 /// which matches `backward()` seeding the root gradient with ones. Inputs must
 /// have `requires_grad = true`. Returns the maximum absolute deviation between
 /// numerical and analytical gradients over all input elements.
+///
+/// Panics for a nonpositive/nonfinite epsilon, negative/nonfinite tolerance,
+/// disabled gradients, or a set of inputs containing no elements.
 pub fn grad_check<F>(inputs: &[Tensor], f: F, eps: f32, tol: f32) -> GradCheckResult
 where
     F: Fn(&[Tensor]) -> Tensor,
 {
+    assert!(
+        eps.is_finite() && eps > 0.0,
+        "epsilon must be finite and positive"
+    );
+    assert!(
+        tol.is_finite() && tol >= 0.0,
+        "tolerance must be finite and nonnegative"
+    );
+    assert!(
+        inputs.iter().all(Tensor::requires_grad),
+        "all inputs must require gradients"
+    );
+    assert!(
+        inputs.iter().any(|t| t.numel() > 0),
+        "gradient check needs at least one element"
+    );
+
     // Analytical gradients from the backward pass.
     for t in inputs {
         t.zero_grad();

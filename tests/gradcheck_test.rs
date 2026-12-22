@@ -6,6 +6,27 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+#[should_panic(expected = "epsilon must be finite and positive")]
+fn gradcheck_rejects_zero_epsilon() {
+    let a = t((1, 1), vec![1.0]);
+    nexus_ml::gradcheck::grad_check(&[a], |x| x[0].square(), 0.0, 1e-3);
+}
+
+#[test]
+#[should_panic(expected = "tolerance must be finite and nonnegative")]
+fn gradcheck_rejects_nan_tolerance() {
+    let a = t((1, 1), vec![1.0]);
+    nexus_ml::gradcheck::grad_check(&[a], |x| x[0].square(), 1e-3, f32::NAN);
+}
+
+#[test]
+#[should_panic(expected = "all inputs must require gradients")]
+fn gradcheck_rejects_detached_inputs() {
+    let a = t((1, 1), vec![1.0]).detach();
+    nexus_ml::gradcheck::grad_check(&[a], |x| x[0].square(), 1e-3, 1e-3);
+}
+
+#[test]
 fn gradcheck_softmax_weighted_columns() {
     let logits = t((2, 3), vec![0.5, -0.3, 1.1, 0.2, -0.8, 0.9]);
     let weights = Tensor::new(
