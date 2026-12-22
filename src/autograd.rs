@@ -88,10 +88,19 @@ pub(crate) fn backward(root: Tensor) {
     build_topo(&root, &mut topo, &mut visited);
     topo.reverse();
 
-    // Set the root gradient to 1.0
+    // Intermediate gradients belong to this traversal, not earlier passes.
+    // Leaf gradients, in contrast, accumulate until explicitly cleared.
+    for tensor in &topo {
+        let mut node = tensor.node.borrow_mut();
+        if node.backward_fn.is_some() {
+            node.zero_grad();
+        }
+    }
+
+    // Seed the root gradient, accumulating when the root itself is a leaf.
     let root_shape = root.node.borrow().data.shape().to_vec();
     let ones = Array::ones(root_shape).into_dyn();
-    root.node.borrow_mut().grad = Some(ones);
+    root.node.borrow_mut().add_grad(ones);
 
     for tensor in topo {
         let node = tensor.node.borrow();

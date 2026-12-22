@@ -2,6 +2,31 @@ use ndarray::array;
 use nexus_ml::Tensor;
 
 #[test]
+fn repeated_backward_accumulates_leaves_not_intermediates() {
+    let x = Tensor::new(array![2.0].into_dyn(), true);
+    let intermediate = x.mul(&x);
+    let y = intermediate.add(&intermediate);
+    y.backward();
+    y.backward();
+    assert_eq!(x.grad().unwrap()[[0]], 16.0);
+    assert_eq!(intermediate.grad().unwrap()[[0]], 2.0);
+    x.zero_grad();
+    y.backward();
+    assert_eq!(x.grad().unwrap()[[0]], 8.0);
+}
+
+#[test]
+fn leaf_backward_accumulates_until_zero_grad() {
+    let x = Tensor::new(array![1.0, 2.0].into_dyn(), true);
+    x.backward();
+    x.backward();
+    assert_eq!(x.grad().unwrap(), array![2.0, 2.0].into_dyn());
+    x.zero_grad();
+    x.backward();
+    assert_eq!(x.grad().unwrap(), array![1.0, 1.0].into_dyn());
+}
+
+#[test]
 fn backward_on_constants_does_not_create_gradients() {
     let x = Tensor::new(array![1.0, 2.0].into_dyn(), false);
     let y = x.mul(&x);
