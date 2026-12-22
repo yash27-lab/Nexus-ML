@@ -79,15 +79,26 @@ where
         let n = t.data().len();
         for flat in 0..n {
             let orig = get_flat(t, flat);
-            set_flat(t, flat, orig + eps);
+            let plus_value = orig + eps;
+            let minus_value = orig - eps;
+            let width = plus_value - minus_value;
+            if !width.is_finite() || plus_value == orig || minus_value == orig {
+                max_abs_diff = f32::INFINITY;
+                continue;
+            }
+            set_flat(t, flat, plus_value);
             let plus = objective(inputs);
-            set_flat(t, flat, orig - eps);
+            set_flat(t, flat, minus_value);
             let minus = objective(inputs);
             set_flat(t, flat, orig); // restore
 
-            let numerical = (plus - minus) / (2.0 * eps);
+            let numerical = (plus - minus) / width;
             let analytic = analytical[ti].iter().nth(flat).copied().unwrap_or(0.0);
-            max_abs_diff = max_abs_diff.max((numerical - analytic).abs());
+            if !numerical.is_finite() || !analytic.is_finite() {
+                max_abs_diff = f32::INFINITY;
+            } else {
+                max_abs_diff = max_abs_diff.max((numerical - analytic).abs());
+            }
         }
     }
 

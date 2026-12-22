@@ -6,6 +6,22 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn gradcheck_fails_instead_of_masking_nan_differences() {
+    let a = t((1, 1), vec![-1.0]);
+    let result = nexus_ml::gradcheck::grad_check(&[a], |x| x[0].ln(), 1e-3, 1e-2);
+    assert!(!result.passed);
+    assert_eq!(result.max_abs_diff, f32::INFINITY);
+}
+
+#[test]
+fn gradcheck_rejects_perturbations_below_float_resolution() {
+    let a = t((1, 1), vec![1e10]);
+    let result = nexus_ml::gradcheck::grad_check(&[a], |x| x[0].scale(0.0), 1e-3, 1e-2);
+    assert!(!result.passed);
+    assert_eq!(result.max_abs_diff, f32::INFINITY);
+}
+
+#[test]
 #[should_panic(expected = "epsilon must be finite and positive")]
 fn gradcheck_rejects_zero_epsilon() {
     let a = t((1, 1), vec![1.0]);
