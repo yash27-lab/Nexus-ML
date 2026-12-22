@@ -176,6 +176,11 @@ impl Tensor {
         self.unary_with_grad(f32::exp, |_, y| y)
     }
 
+    /// Element-wise natural logarithm (defined for positive inputs).
+    pub fn ln(&self) -> Tensor {
+        self.unary_with_grad(f32::ln, |x, _| x.recip())
+    }
+
     /// ReLU activation function.
     pub fn relu(&self) -> Tensor {
         self.unary_with_grad(
