@@ -347,6 +347,30 @@ impl Tensor {
         }
     }
 
+    /// Sum along one axis, removing that dimension from the output.
+    pub fn sum_axis(&self, axis: usize) -> Tensor {
+        let data = self.data();
+        assert!(axis < data.ndim(), "sum_axis axis out of bounds");
+        let axis = ndarray::Axis(axis);
+        let shape = data.raw_dim();
+        let mut node = Node::new(data.sum_axis(axis), self.requires_grad());
+        if node.requires_grad {
+            let parent = self.clone();
+            node.backward_fn = Some(Box::new(move |grad| {
+                let expanded = grad.view().insert_axis(axis);
+                let g = expanded
+                    .broadcast(shape.clone())
+                    .expect("sum gradient shape")
+                    .to_owned();
+                parent.node.borrow_mut().add_grad(g);
+            }));
+            node.parents = vec![self.clone()];
+        }
+        Tensor {
+            node: Rc::new(RefCell::new(node)),
+        }
+    }
+
     /// Sum of all elements, returning a scalar (shape `[1]`) tensor.
     pub fn sum(&self) -> Tensor {
         let self_data = self.data();

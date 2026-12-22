@@ -6,6 +6,14 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn gradcheck_sum_axis_with_nonuniform_upstream_gradient() {
+    let a = t((2, 3), vec![0.5, -0.3, 1.1, 0.2, -0.8, 0.9]);
+    let weights = Tensor::new(ndarray::array![2.0, -1.0].into_dyn(), false);
+    assert_eq!(a.sum_axis(1).shape(), vec![2]);
+    assert_grad_check("sum_axis", &[a], |x| x[0].sum_axis(1).mul(&weights));
+}
+
+#[test]
 fn gradcheck_transpose_rectangular_matrix() {
     let a = t((2, 3), vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
     let b = Tensor::new(
