@@ -432,24 +432,20 @@ impl Tensor {
 
     /// Sigmoid activation `1 / (1 + e^-x)`.
     pub fn sigmoid(&self) -> Tensor {
-        let s = self.data().mapv(|x| 1.0 / (1.0 + (-x).exp()));
-        let requires_grad = self.node.borrow().requires_grad;
-        let mut result_node = Node::new(s.clone(), requires_grad);
-
-        if requires_grad {
-            let self_clone = self.clone();
-            result_node.backward_fn = Some(Box::new(move |grad: &ArrayD<f32>| {
-                if self_clone.node.borrow().requires_grad {
-                    // d(sigmoid)/dx = s * (1 - s)
-                    let local = &s * &s.mapv(|v| 1.0 - v);
-                    self_clone.node.borrow_mut().add_grad(grad * &local);
+        self.unary_with_grad(
+            |x| {
+                let e = (-x.abs()).exp();
+                if x >= 0.0 {
+                    1.0 / (1.0 + e)
+                } else {
+                    e / (1.0 + e)
                 }
-            }));
-            result_node.parents = vec![self.clone()];
-        }
-        Tensor {
-            node: Rc::new(RefCell::new(result_node)),
-        }
+            },
+            |x, _| {
+                let e = (-x.abs()).exp();
+                e / (1.0 + e).powi(2)
+            },
+        )
     }
 
     /// Hyperbolic tangent activation.

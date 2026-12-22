@@ -2,6 +2,18 @@ use ndarray::{array, ArrayD};
 use nexus_ml::Tensor;
 
 #[test]
+fn sigmoid_preserves_small_representable_tail_gradients() {
+    let x = tensor(array![-90.0, -20.0, 20.0, 90.0].into_dyn());
+    let y = x.sigmoid();
+    assert!(y.data()[[0]] > 0.0);
+    y.backward();
+    let g = x.grad().unwrap();
+    assert!(g.iter().all(|v| *v > 0.0 && v.is_finite()));
+    assert_eq!(g[[0]], g[[3]]);
+    assert_eq!(g[[1]], g[[2]]);
+}
+
+#[test]
 fn activation_chain() {
     let x = tensor(array![0.0].into_dyn());
     x.sigmoid().tanh().backward();
