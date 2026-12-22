@@ -186,6 +186,11 @@ impl Tensor {
         self.unary_with_grad(|x| x * x, |x, _| 2.0 * x)
     }
 
+    /// Element-wise absolute value, using a zero subgradient at zero.
+    pub fn abs(&self) -> Tensor {
+        self.unary_with_grad(f32::abs, |x, _| if x == 0.0 { 0.0 } else { x.signum() })
+    }
+
     /// ReLU activation function.
     pub fn relu(&self) -> Tensor {
         self.unary_with_grad(

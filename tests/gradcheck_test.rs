@@ -6,6 +6,22 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn gradcheck_abs() {
+    let a = t((2, 2), vec![0.5, -0.3, 1.1, -0.2]);
+    assert_grad_check("abs", &[a], |x| x[0].abs());
+}
+
+#[test]
+fn abs_uses_zero_subgradient_at_zero() {
+    let x = Tensor::new(ndarray::array![-2.0, 0.0, 2.0].into_dyn(), true);
+    x.abs().backward();
+    assert_eq!(
+        x.grad().unwrap(),
+        ndarray::array![-1.0, 0.0, 1.0].into_dyn()
+    );
+}
+
+#[test]
 fn gradcheck_square() {
     let a = t((2, 2), vec![0.5, -0.3, 1.1, 0.2]);
     assert_grad_check("square", &[a], |x| x[0].square());
