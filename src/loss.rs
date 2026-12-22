@@ -1,13 +1,16 @@
 use crate::Tensor;
 use ndarray::ArrayD;
 
-/// Mean Squared Error Loss
+/// Mean squared error over the broadcast prediction and target shapes.
+///
+/// Targets are treated as constants. Panics if the broadcast result is empty.
 pub fn mse_loss(predictions: &Tensor, targets: &Tensor) -> Tensor {
     let pred_data = predictions.data();
     let target_data = targets.data();
 
     // (pred - target)^2
     let diff = &pred_data - &target_data;
+    assert!(!diff.is_empty(), "mse_loss requires nonempty inputs");
     let squared_diff = &diff * &diff;
 
     // Mean over all elements

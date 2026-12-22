@@ -3,6 +3,14 @@ use nexus_ml::loss::mse_loss;
 use nexus_ml::Tensor;
 
 #[test]
+#[should_panic(expected = "mse_loss requires nonempty inputs")]
+fn empty_mse_does_not_produce_nan() {
+    let p = Tensor::new(ndarray::ArrayD::zeros(vec![0, 2]), true);
+    let t = Tensor::new(ndarray::ArrayD::zeros(vec![1, 2]), false);
+    mse_loss(&p, &t);
+}
+
+#[test]
 fn perfect_match() {
     let p = Tensor::new(array![[1.0, 2.0], [3.0, 4.0]].into_dyn(), true);
     let t = Tensor::new(p.data(), false);
