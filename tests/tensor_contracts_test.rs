@@ -2,6 +2,18 @@ use ndarray::array;
 use nexus_ml::Tensor;
 
 #[test]
+fn tensor_metadata_distinguishes_scalars_and_empty_arrays() {
+    let scalar = Tensor::new(ndarray::arr0(1.0).into_dyn(), true);
+    assert!(scalar.shape().is_empty());
+    assert_eq!(scalar.numel(), 1);
+    assert!(scalar.requires_grad());
+    let empty = Tensor::new(ndarray::ArrayD::zeros(vec![2, 0]), false);
+    assert_eq!(empty.shape(), vec![2, 0]);
+    assert_eq!(empty.numel(), 0);
+    assert!(!empty.requires_grad());
+}
+
+#[test]
 fn deep_graph_backward_uses_iterative_traversal() {
     let x = Tensor::new(array![1.0].into_dyn(), true);
     let offset = Tensor::new(array![1.0].into_dyn(), false);

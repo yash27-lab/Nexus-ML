@@ -23,6 +23,21 @@ impl Tensor {
         self.node.borrow().data.clone()
     }
 
+    /// Dimensions of the tensor in axis order.
+    pub fn shape(&self) -> Vec<usize> {
+        self.node.borrow().data.shape().to_vec()
+    }
+
+    /// Number of elements (one for a rank-zero scalar).
+    pub fn numel(&self) -> usize {
+        self.node.borrow().data.len()
+    }
+
+    /// Whether operations on this tensor record derivatives.
+    pub fn requires_grad(&self) -> bool {
+        self.node.borrow().requires_grad
+    }
+
     /// Retrieve a copy of the accumulated gradients.
     pub fn grad(&self) -> Option<ArrayD<f32>> {
         self.node.borrow().grad.clone()
