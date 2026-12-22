@@ -31,11 +31,25 @@ impl Node {
     }
 
     pub(crate) fn add_grad(&mut self, grad: ArrayD<f32>) {
+        assert_eq!(self.data.shape(), grad.shape(), "gradient shape mismatch");
         if let Some(ref mut current_grad) = self.grad {
-            *current_grad = current_grad.clone() + grad;
+            *current_grad += &grad;
         } else {
             self.grad = Some(grad);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Node;
+    use ndarray::array;
+
+    #[test]
+    #[should_panic(expected = "gradient shape mismatch")]
+    fn rejects_broadcastable_gradient() {
+        let mut node = Node::new(array![1.0, 2.0].into_dyn(), true);
+        node.add_grad(array![1.0].into_dyn());
     }
 }
 
