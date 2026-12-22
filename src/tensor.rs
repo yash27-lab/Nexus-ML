@@ -452,4 +452,37 @@ impl Tensor {
     pub fn tanh(&self) -> Tensor {
         self.unary_with_grad(f32::tanh, |_, y| 1.0 - y * y)
     }
+
+    /// Log-normalize logits along an axis using a max-shifted log-sum-exp.
+    ///
+    /// The axis must be in bounds and nonempty. Logits should be finite.
+    pub fn log_softmax(&self, axis: usize) -> Tensor {
+        let mut data = self.data();
+        assert!(axis < data.ndim(), "log_softmax axis out of bounds");
+        assert!(
+            data.shape()[axis] > 0,
+            "log_softmax requires a nonempty axis"
+        );
+        let axis = ndarray::Axis(axis);
+        for mut lane in data.lanes_mut(axis) {
+            let max = lane.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+            lane.mapv_inplace(|x| x - max);
+            let log_sum = lane.iter().map(|x| x.exp()).sum::<f32>().ln();
+            lane.mapv_inplace(|x| x - log_sum);
+        }
+        let mut node = Node::new(data, self.requires_grad());
+        if node.requires_grad {
+            let parent = self.clone();
+            let probabilities = node.data.mapv(f32::exp);
+            node.backward_fn = Some(Box::new(move |grad| {
+                let total = grad.sum_axis(axis).insert_axis(axis);
+                let g = grad - &(&probabilities * &total);
+                parent.node.borrow_mut().add_grad(g);
+            }));
+            node.parents = vec![self.clone()];
+        }
+        Tensor {
+            node: Rc::new(RefCell::new(node)),
+        }
+    }
 }
