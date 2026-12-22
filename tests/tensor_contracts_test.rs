@@ -2,6 +2,16 @@ use ndarray::array;
 use nexus_ml::Tensor;
 
 #[test]
+fn backward_on_constants_does_not_create_gradients() {
+    let x = Tensor::new(array![1.0, 2.0].into_dyn(), false);
+    let y = x.mul(&x);
+    x.backward();
+    y.backward();
+    assert!(x.grad().is_none());
+    assert!(y.grad().is_none());
+}
+
+#[test]
 fn constant_chain() {
     let x = Tensor::new(array![-1.0, 2.0].into_dyn(), false);
     let y = x.add(&x).relu();

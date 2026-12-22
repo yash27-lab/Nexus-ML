@@ -63,6 +63,10 @@ pub(crate) fn reduce_grad_to_shape(grad: ArrayD<f32>, target_shape: &[usize]) ->
 }
 
 pub(crate) fn backward(root: Tensor) {
+    if !root.node.borrow().requires_grad {
+        return;
+    }
+
     let mut topo = vec![];
     let mut visited = HashSet::new();
 
