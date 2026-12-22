@@ -6,6 +6,17 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn gradcheck_transpose_rectangular_matrix() {
+    let a = t((2, 3), vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
+    let b = Tensor::new(
+        ndarray::array![[0.5, 1.0], [2.0, -1.0], [0.25, 0.75]].into_dyn(),
+        false,
+    );
+    assert_eq!(a.transpose().shape(), vec![3, 2]);
+    assert_grad_check("transpose", &[a], |x| x[0].transpose().mul(&b));
+}
+
+#[test]
 fn gradcheck_reshape_noncontiguous_input() {
     let data = ndarray::array![[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]];
     let a = Tensor::new(data.reversed_axes().into_dyn(), true);

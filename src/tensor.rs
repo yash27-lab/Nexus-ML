@@ -222,6 +222,26 @@ impl Tensor {
         }
     }
 
+    /// Swap the two axes of a matrix; gradients are transposed back.
+    pub fn transpose(&self) -> Tensor {
+        let data = self.data();
+        assert_eq!(data.ndim(), 2, "transpose requires a matrix");
+        let mut node = Node::new(data.reversed_axes(), self.requires_grad());
+        if node.requires_grad {
+            let parent = self.clone();
+            node.backward_fn = Some(Box::new(move |grad| {
+                parent
+                    .node
+                    .borrow_mut()
+                    .add_grad(grad.clone().reversed_axes());
+            }));
+            node.parents = vec![self.clone()];
+        }
+        Tensor {
+            node: Rc::new(RefCell::new(node)),
+        }
+    }
+
     /// Matrix multiplication (assumes 2D tensors).
     pub fn matmul(&self, other: &Tensor) -> Tensor {
         let self_data = self.data();
