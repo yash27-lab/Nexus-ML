@@ -1,6 +1,24 @@
 use ndarray::array;
-use nexus_ml::loss::mse_loss;
+use nexus_ml::loss::{l1_loss, mse_loss};
 use nexus_ml::Tensor;
+
+#[test]
+fn l1_loss_preserves_prediction_shape_and_ignores_target_gradients() {
+    let p = Tensor::new(array![[3.0], [0.0]].into_dyn(), true);
+    let t = Tensor::new(array![[1.0, 3.0]].into_dyn(), true);
+    let loss = l1_loss(&p, &t);
+    assert_eq!(loss.data()[[0]], 1.5);
+    loss.backward();
+    assert_eq!(p.grad().unwrap(), array![[0.25], [-0.5]].into_dyn());
+    assert!(t.grad().is_none());
+}
+
+#[test]
+fn gradcheck_l1_loss_away_from_kinks() {
+    let a = Tensor::new(array![1.0, -2.0, 3.0].into_dyn(), true);
+    let target = Tensor::new(array![0.5].into_dyn(), false);
+    nexus_ml::gradcheck::assert_grad_check("l1_loss", &[a], |x| l1_loss(&x[0], &target));
+}
 
 #[test]
 #[should_panic(expected = "mse_loss requires nonempty inputs")]

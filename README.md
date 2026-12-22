@@ -66,7 +66,7 @@ Each has an analytical backward checked against finite differences:
 | Reductions | `sum`, `mean`, `sum_axis`, `mean_axis` |
 | Shape operations | `reshape`, matrix `transpose` |
 | Layers | `Linear` (weight + optional bias) |
-| Loss | `mse_loss` |
+| Loss | `mse_loss`, `l1_loss` |
 | Optimizers | `SGD`, `AdamW` (with bias correction + decoupled weight decay) |
 
 ## Usage

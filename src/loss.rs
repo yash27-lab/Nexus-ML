@@ -1,6 +1,13 @@
 use crate::Tensor;
 use ndarray::ArrayD;
 
+/// Mean absolute error, with zero subgradient for exact matches.
+///
+/// Like MSE, the operation broadcasts targets and does not differentiate them.
+pub fn l1_loss(predictions: &Tensor, targets: &Tensor) -> Tensor {
+    predictions.sub(&targets.detach()).abs().mean()
+}
+
 /// Mean squared error over the broadcast prediction and target shapes.
 ///
 /// Targets are treated as constants. Panics if the broadcast result is empty.
