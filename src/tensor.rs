@@ -38,6 +38,11 @@ impl Tensor {
         self.node.borrow().requires_grad
     }
 
+    /// Copy the values into an independent tensor with no gradient history.
+    pub fn detach(&self) -> Tensor {
+        Tensor::new(self.data(), false)
+    }
+
     /// Retrieve a copy of the accumulated gradients.
     pub fn grad(&self) -> Option<ArrayD<f32>> {
         self.node.borrow().grad.clone()

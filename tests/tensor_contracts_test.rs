@@ -2,6 +2,18 @@ use ndarray::array;
 use nexus_ml::Tensor;
 
 #[test]
+fn detached_tensor_does_not_propagate_gradients_to_source() {
+    let x = Tensor::new(array![2.0].into_dyn(), true);
+    let y = x.mul(&x).detach();
+    let z = Tensor::new(array![3.0].into_dyn(), true);
+    y.mul(&z).backward();
+    assert_eq!(z.grad().unwrap()[[0]], 4.0);
+    assert!(x.grad().is_none());
+    assert!(y.grad().is_none());
+    assert!(!y.requires_grad());
+}
+
+#[test]
 fn tensor_metadata_distinguishes_scalars_and_empty_arrays() {
     let scalar = Tensor::new(ndarray::arr0(1.0).into_dyn(), true);
     assert!(scalar.shape().is_empty());
