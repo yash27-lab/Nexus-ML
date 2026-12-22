@@ -3,6 +3,22 @@ use nexus_ml::optim::{AdamW, Optimizer, SGD};
 use nexus_ml::Tensor;
 
 #[test]
+fn adamw_delayed_parameter_uses_first_step_bias_correction() {
+    let early = parameter(1.0);
+    let late = parameter(2.0);
+    let mut opt = AdamW::new(vec![early.clone(), late.clone()], 0.1);
+    for _ in 0..5 {
+        opt.zero_grad();
+        early.square().backward();
+        opt.step();
+    }
+    opt.zero_grad();
+    late.square().backward();
+    opt.step();
+    close(late.data()[[0]], 1.898);
+}
+
+#[test]
 fn adam_multi_step() {
     let x = parameter(2.0);
     let mut o = AdamW::new(vec![x.clone()], 0.01);
