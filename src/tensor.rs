@@ -407,8 +407,11 @@ impl Tensor {
     }
 
     /// Mean of all elements, returning a scalar (shape `[1]`) tensor.
+    ///
+    /// Panics if the input contains no elements.
     pub fn mean(&self) -> Tensor {
         let self_data = self.data();
+        assert!(!self_data.is_empty(), "mean requires a nonempty tensor");
         let n = self_data.len() as f32;
         let result_data = ndarray::Array::from_elem((1,), self_data.sum() / n).into_dyn();
         let requires_grad = self.node.borrow().requires_grad;

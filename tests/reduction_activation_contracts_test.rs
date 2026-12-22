@@ -2,6 +2,21 @@ use ndarray::{array, ArrayD};
 use nexus_ml::Tensor;
 
 #[test]
+#[should_panic(expected = "mean requires a nonempty tensor")]
+fn empty_mean_is_rejected() {
+    tensor(ndarray::ArrayD::zeros(vec![3, 0])).mean();
+}
+
+#[test]
+fn empty_sum_has_valid_zero_value_and_empty_gradient() {
+    let x = tensor(ndarray::ArrayD::zeros(vec![3, 0]));
+    let sum = x.sum();
+    assert_eq!(sum.data()[[0]], 0.0);
+    sum.backward();
+    assert_eq!(x.grad().unwrap().shape(), &[3, 0]);
+}
+
+#[test]
 fn sigmoid_preserves_small_representable_tail_gradients() {
     let x = tensor(array![-90.0, -20.0, 20.0, 90.0].into_dyn());
     let y = x.sigmoid();
