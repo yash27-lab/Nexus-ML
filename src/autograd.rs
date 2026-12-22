@@ -1,4 +1,4 @@
-use ndarray::{Array, ArrayD, Axis};
+use ndarray::{ArrayD, Axis};
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -62,7 +62,12 @@ pub(crate) fn reduce_grad_to_shape(grad: ArrayD<f32>, target_shape: &[usize]) ->
     g
 }
 
-pub(crate) fn backward(root: Tensor) {
+pub(crate) fn backward(root: Tensor, seed: ArrayD<f32>) {
+    assert_eq!(
+        seed.shape(),
+        root.node.borrow().data.shape(),
+        "upstream gradient must match output shape"
+    );
     if !root.node.borrow().requires_grad {
         return;
     }
@@ -98,9 +103,7 @@ pub(crate) fn backward(root: Tensor) {
     }
 
     // Seed the root gradient, accumulating when the root itself is a leaf.
-    let root_shape = root.node.borrow().data.shape().to_vec();
-    let ones = Array::ones(root_shape).into_dyn();
-    root.node.borrow_mut().add_grad(ones);
+    root.node.borrow_mut().add_grad(seed);
 
     for tensor in topo {
         let node = tensor.node.borrow();

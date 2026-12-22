@@ -2,6 +2,20 @@ use ndarray::array;
 use nexus_ml::Tensor;
 
 #[test]
+fn vector_jacobian_product_uses_nonuniform_seed() {
+    let x = Tensor::new(array![2.0, 3.0].into_dyn(), true);
+    x.mul(&x).backward_with_grad(array![0.5, -2.0].into_dyn());
+    assert_eq!(x.grad().unwrap(), array![2.0, -12.0].into_dyn());
+}
+
+#[test]
+#[should_panic(expected = "upstream gradient must match output shape")]
+fn vector_jacobian_product_rejects_broadcastable_seed() {
+    let x = Tensor::new(array![1.0, 2.0].into_dyn(), true);
+    x.backward_with_grad(array![1.0].into_dyn());
+}
+
+#[test]
 fn repeated_backward_accumulates_leaves_not_intermediates() {
     let x = Tensor::new(array![2.0].into_dyn(), true);
     let intermediate = x.mul(&x);

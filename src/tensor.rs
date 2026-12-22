@@ -33,9 +33,17 @@ impl Tensor {
         self.node.borrow_mut().zero_grad();
     }
 
-    /// Perform the backward pass starting from this tensor.
+    /// Differentiate the sum of this tensor's elements.
     pub fn backward(&self) {
-        crate::autograd::backward(self.clone());
+        let seed = ArrayD::ones(self.node.borrow().data.raw_dim());
+        self.backward_with_grad(seed);
+    }
+
+    /// Compute a vector-Jacobian product with a supplied upstream gradient.
+    ///
+    /// Panics if the gradient shape does not exactly match the output.
+    pub fn backward_with_grad(&self, gradient: ArrayD<f32>) {
+        crate::autograd::backward(self.clone(), gradient);
     }
 
     /// Add two tensors together.
