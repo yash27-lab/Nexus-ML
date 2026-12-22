@@ -39,19 +39,6 @@ impl Node {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::Node;
-    use ndarray::array;
-
-    #[test]
-    #[should_panic(expected = "gradient shape mismatch")]
-    fn rejects_broadcastable_gradient() {
-        let mut node = Node::new(array![1.0, 2.0].into_dyn(), true);
-        node.add_grad(array![1.0].into_dyn());
-    }
-}
-
 /// Reduces a (possibly broadcast) gradient back to `target_shape` by summing over
 /// the axes that were broadcast during the forward op.
 ///
@@ -121,5 +108,18 @@ pub(crate) fn backward(root: Tensor, seed: ArrayD<f32>) {
                 backward_fn(grad);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Node;
+    use ndarray::array;
+
+    #[test]
+    #[should_panic(expected = "gradient shape mismatch")]
+    fn rejects_broadcastable_gradient() {
+        let mut node = Node::new(array![1.0, 2.0].into_dyn(), true);
+        node.add_grad(array![1.0].into_dyn());
     }
 }

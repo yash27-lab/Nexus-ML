@@ -18,13 +18,23 @@ pub fn derive_module(input: TokenStream) -> TokenStream {
     let recurse = fields.iter().map(|f| {
         let name = &f.ident;
         quote! {
-            params.extend(self.#name.parameters());
+            params.extend(::nexus_ml::nn::Module::parameters(&self.#name));
         }
     });
 
+    let mut generics = input.generics.clone();
+    for field in fields {
+        let ty = &field.ty;
+        generics
+            .make_where_clause()
+            .predicates
+            .push(syn::parse_quote!(#ty: ::nexus_ml::nn::Module));
+    }
+    let (impl_generics, ty_generics, where_clause) = generics.split_for_impl();
+
     let expanded = quote! {
-        impl nexus_ml::nn::Module for #name {
-            fn parameters(&self) -> Vec<nexus_ml::Tensor> {
+        impl #impl_generics ::nexus_ml::nn::Module for #name #ty_generics #where_clause {
+            fn parameters(&self) -> Vec<::nexus_ml::Tensor> {
                 let mut params = Vec::new();
                 #(#recurse)*
                 params

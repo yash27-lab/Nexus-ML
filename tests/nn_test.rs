@@ -3,6 +3,24 @@ use nexus_ml::nn::{Linear, Module as NnModule};
 use nexus_ml::{Module, Tensor};
 
 #[derive(Module)]
+struct GenericBlock<M> {
+    inner: M,
+}
+
+#[test]
+fn derive_module_registers_generic_nested_parameters() {
+    let model = GenericBlock {
+        inner: GenericBlock {
+            inner: Linear::new(3, 2, true),
+        },
+    };
+    let parameters = model.parameters();
+    assert_eq!(parameters.len(), 2);
+    assert_eq!(parameters[0].shape(), vec![3, 2]);
+    assert_eq!(parameters[1].shape(), vec![1, 2]);
+}
+
+#[derive(Module)]
 struct MyModel {
     fc1: Linear,
     fc2: Linear,
