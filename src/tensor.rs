@@ -139,31 +139,39 @@ impl Tensor {
         }
     }
 
+    /// Construct an element-wise op from its value and local derivative.
+    /// The derivative receives both the original input and the computed output.
+    fn unary_with_grad(
+        &self,
+        forward: impl Fn(f32) -> f32,
+        derivative: impl Fn(f32, f32) -> f32,
+    ) -> Tensor {
+        let data = self.node.borrow();
+        let result = data.data.mapv(forward);
+        let local = data.requires_grad.then(|| {
+            ndarray::Zip::from(&data.data)
+                .and(&result)
+                .map_collect(|&x, &y| derivative(x, y))
+        });
+        let mut node = Node::new(result, data.requires_grad);
+        if let Some(local) = local {
+            let parent = self.clone();
+            node.backward_fn = Some(Box::new(move |grad| {
+                parent.node.borrow_mut().add_grad(grad * &local);
+            }));
+            node.parents = vec![self.clone()];
+        }
+        Tensor {
+            node: Rc::new(RefCell::new(node)),
+        }
+    }
+
     /// ReLU activation function.
     pub fn relu(&self) -> Tensor {
-        let self_data = self.data();
-        let result_data = self_data.mapv(|x| if x > 0.0 { x } else { 0.0 });
-
-        let requires_grad = self.node.borrow().requires_grad;
-        let mut result_node = Node::new(result_data, requires_grad);
-
-        if requires_grad {
-            let self_clone = self.clone();
-            let self_data_clone = self_data.clone();
-
-            result_node.backward_fn = Some(Box::new(move |grad: &ArrayD<f32>| {
-                if self_clone.node.borrow().requires_grad {
-                    let grad_self =
-                        grad * self_data_clone.mapv(|x| if x > 0.0 { 1.0 } else { 0.0 });
-                    self_clone.node.borrow_mut().add_grad(grad_self);
-                }
-            }));
-            result_node.parents = vec![self.clone()];
-        }
-
-        Tensor {
-            node: Rc::new(RefCell::new(result_node)),
-        }
+        self.unary_with_grad(
+            |x| if x > 0.0 { x } else { 0.0 },
+            |x, _| if x > 0.0 { 1.0 } else { 0.0 },
+        )
     }
 
     /// Matrix multiplication (assumes 2D tensors).
@@ -312,23 +320,6 @@ impl Tensor {
 
     /// Hyperbolic tangent activation.
     pub fn tanh(&self) -> Tensor {
-        let t = self.data().mapv(|x| x.tanh());
-        let requires_grad = self.node.borrow().requires_grad;
-        let mut result_node = Node::new(t.clone(), requires_grad);
-
-        if requires_grad {
-            let self_clone = self.clone();
-            result_node.backward_fn = Some(Box::new(move |grad: &ArrayD<f32>| {
-                if self_clone.node.borrow().requires_grad {
-                    // d(tanh)/dx = 1 - tanh^2
-                    let local = t.mapv(|v| 1.0 - v * v);
-                    self_clone.node.borrow_mut().add_grad(grad * &local);
-                }
-            }));
-            result_node.parents = vec![self.clone()];
-        }
-        Tensor {
-            node: Rc::new(RefCell::new(result_node)),
-        }
+        self.unary_with_grad(f32::tanh, |_, y| 1.0 - y * y)
     }
 }
