@@ -75,22 +75,18 @@ pub(crate) fn backward(root: Tensor, seed: ArrayD<f32>) {
     let mut topo = vec![];
     let mut visited = HashSet::new();
 
-    fn build_topo(
-        tensor: &Tensor,
-        topo: &mut Vec<Tensor>,
-        visited: &mut HashSet<*const RefCell<Node>>,
-    ) {
-        let ptr = Rc::as_ptr(&tensor.node);
-        if !visited.contains(&ptr) {
-            visited.insert(ptr);
-            for parent in &tensor.node.borrow().parents {
-                build_topo(parent, topo, visited);
+    // Explicit enter/exit frames preserve postorder even with shared parents.
+    let mut stack = vec![(root.clone(), false)];
+    while let Some((tensor, expanded)) = stack.pop() {
+        if expanded {
+            topo.push(tensor);
+        } else if visited.insert(Rc::as_ptr(&tensor.node)) {
+            stack.push((tensor.clone(), true));
+            for parent in tensor.node.borrow().parents.iter().rev() {
+                stack.push((parent.clone(), false));
             }
-            topo.push(tensor.clone());
         }
     }
-
-    build_topo(&root, &mut topo, &mut visited);
     topo.reverse();
 
     // Intermediate gradients belong to this traversal, not earlier passes.

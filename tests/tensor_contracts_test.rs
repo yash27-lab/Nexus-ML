@@ -2,6 +2,20 @@ use ndarray::array;
 use nexus_ml::Tensor;
 
 #[test]
+fn deep_graph_backward_uses_iterative_traversal() {
+    let x = Tensor::new(array![1.0].into_dyn(), true);
+    let offset = Tensor::new(array![1.0].into_dyn(), false);
+    let mut chain = vec![x.clone()];
+    for _ in 0..4096 {
+        chain.push(chain.last().unwrap().add(&offset));
+    }
+    chain.last().unwrap().backward();
+    assert_eq!(x.grad().unwrap()[[0]], 1.0);
+    // Drop newest nodes first so graph destruction is not itself recursive.
+    while chain.pop().is_some() {}
+}
+
+#[test]
 fn vector_jacobian_product_uses_nonuniform_seed() {
     let x = Tensor::new(array![2.0, 3.0].into_dyn(), true);
     x.mul(&x).backward_with_grad(array![0.5, -2.0].into_dyn());
