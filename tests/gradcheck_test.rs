@@ -6,6 +6,13 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn gradcheck_div_broadcasts_both_operands() {
+    let a = t((2, 1), vec![0.5, -1.1]);
+    let b = t((1, 3), vec![0.7, -1.5, 2.0]);
+    assert_grad_check("div", &[a, b], |x| x[0].div(&x[1]));
+}
+
+#[test]
 fn gradcheck_abs() {
     let a = t((2, 2), vec![0.5, -0.3, 1.1, -0.2]);
     assert_grad_check("abs", &[a], |x| x[0].abs());

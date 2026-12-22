@@ -242,6 +242,38 @@ impl Tensor {
         }
     }
 
+    /// Element-wise division `self / other`, with broadcasting.
+    pub fn div(&self, other: &Tensor) -> Tensor {
+        let numerator = self.data();
+        let denominator = other.data();
+        let quotient = &numerator / &denominator;
+        let mut node = Node::new(
+            quotient.clone(),
+            self.requires_grad() || other.requires_grad(),
+        );
+        if node.requires_grad {
+            let left = self.clone();
+            let right = other.clone();
+            let left_shape = numerator.shape().to_vec();
+            let right_shape = denominator.shape().to_vec();
+            node.backward_fn = Some(Box::new(move |grad| {
+                if left.requires_grad() {
+                    let g = crate::autograd::reduce_grad_to_shape(grad / &denominator, &left_shape);
+                    left.node.borrow_mut().add_grad(g);
+                }
+                if right.requires_grad() {
+                    let g = -(grad * &quotient) / &denominator;
+                    let g = crate::autograd::reduce_grad_to_shape(g, &right_shape);
+                    right.node.borrow_mut().add_grad(g);
+                }
+            }));
+            node.parents = vec![self.clone(), other.clone()];
+        }
+        Tensor {
+            node: Rc::new(RefCell::new(node)),
+        }
+    }
+
     /// Element-wise subtraction `self - other` (with broadcasting).
     pub fn sub(&self, other: &Tensor) -> Tensor {
         let self_data = self.data();
