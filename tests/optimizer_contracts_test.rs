@@ -3,6 +3,25 @@ use nexus_ml::optim::{AdamW, Optimizer, SGD};
 use nexus_ml::Tensor;
 
 #[test]
+fn sgd_shared_parameter_is_updated_once() {
+    let x = parameter(2.0);
+    let independent = parameter(2.0);
+    x.square().backward();
+    independent.square().backward();
+    SGD::new(vec![x.clone(), x.clone(), independent.clone()], 0.1).step();
+    close(x.data()[[0]], 1.6);
+    close(independent.data()[[0]], 1.6);
+}
+
+#[test]
+fn adamw_shared_parameter_is_updated_once() {
+    let x = parameter(2.0);
+    x.square().backward();
+    AdamW::new(vec![x.clone(), x.clone()], 0.1).step();
+    close(x.data()[[0]], 1.898);
+}
+
+#[test]
 fn adamw_delayed_parameter_uses_first_step_bias_correction() {
     let early = parameter(1.0);
     let late = parameter(2.0);

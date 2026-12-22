@@ -1,6 +1,14 @@
 use crate::Tensor;
 use ndarray::Array;
 
+fn unique_parameters(parameters: Vec<Tensor>) -> Vec<Tensor> {
+    let mut seen = std::collections::HashSet::new();
+    parameters
+        .into_iter()
+        .filter(|param| seen.insert(std::rc::Rc::as_ptr(&param.node)))
+        .collect()
+}
+
 pub trait Optimizer {
     fn step(&mut self);
     fn zero_grad(&mut self);
@@ -13,7 +21,10 @@ pub struct SGD {
 
 impl SGD {
     pub fn new(parameters: Vec<Tensor>, lr: f32) -> Self {
-        SGD { parameters, lr }
+        SGD {
+            parameters: unique_parameters(parameters),
+            lr,
+        }
     }
 }
 
@@ -49,6 +60,7 @@ pub struct AdamW {
 
 impl AdamW {
     pub fn new(parameters: Vec<Tensor>, lr: f32) -> Self {
+        let parameters = unique_parameters(parameters);
         let mut m = Vec::new();
         let mut v = Vec::new();
         for p in &parameters {
