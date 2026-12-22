@@ -1,5 +1,4 @@
-use ndarray::{Array, ArrayD, Axis};
-use std::cell::RefCell;
+use ndarray::{ArrayD, Axis};
 use std::collections::HashSet;
 use std::rc::Rc;
 
@@ -31,8 +30,9 @@ impl Node {
     }
 
     pub(crate) fn add_grad(&mut self, grad: ArrayD<f32>) {
+        assert_eq!(self.data.shape(), grad.shape(), "gradient shape mismatch");
         if let Some(ref mut current_grad) = self.grad {
-            *current_grad = current_grad.clone() + grad;
+            *current_grad += &grad;
         } else {
             self.grad = Some(grad);
         }
@@ -62,32 +62,44 @@ pub(crate) fn reduce_grad_to_shape(grad: ArrayD<f32>, target_shape: &[usize]) ->
     g
 }
 
-pub(crate) fn backward(root: Tensor) {
+pub(crate) fn backward(root: Tensor, seed: ArrayD<f32>) {
+    assert_eq!(
+        seed.shape(),
+        root.node.borrow().data.shape(),
+        "upstream gradient must match output shape"
+    );
+    if !root.node.borrow().requires_grad {
+        return;
+    }
+
     let mut topo = vec![];
     let mut visited = HashSet::new();
 
-    fn build_topo(
-        tensor: &Tensor,
-        topo: &mut Vec<Tensor>,
-        visited: &mut HashSet<*const RefCell<Node>>,
-    ) {
-        let ptr = Rc::as_ptr(&tensor.node);
-        if !visited.contains(&ptr) {
-            visited.insert(ptr);
-            for parent in &tensor.node.borrow().parents {
-                build_topo(parent, topo, visited);
+    // Explicit enter/exit frames preserve postorder even with shared parents.
+    let mut stack = vec![(root.clone(), false)];
+    while let Some((tensor, expanded)) = stack.pop() {
+        if expanded {
+            topo.push(tensor);
+        } else if visited.insert(Rc::as_ptr(&tensor.node)) {
+            stack.push((tensor.clone(), true));
+            for parent in tensor.node.borrow().parents.iter().rev() {
+                stack.push((parent.clone(), false));
             }
-            topo.push(tensor.clone());
+        }
+    }
+    topo.reverse();
+
+    // Intermediate gradients belong to this traversal, not earlier passes.
+    // Leaf gradients, in contrast, accumulate until explicitly cleared.
+    for tensor in &topo {
+        let mut node = tensor.node.borrow_mut();
+        if node.backward_fn.is_some() {
+            node.zero_grad();
         }
     }
 
-    build_topo(&root, &mut topo, &mut visited);
-    topo.reverse();
-
-    // Set the root gradient to 1.0
-    let root_shape = root.node.borrow().data.shape().to_vec();
-    let ones = Array::ones(root_shape).into_dyn();
-    root.node.borrow_mut().grad = Some(ones);
+    // Seed the root gradient, accumulating when the root itself is a leaf.
+    root.node.borrow_mut().add_grad(seed);
 
     for tensor in topo {
         let node = tensor.node.borrow();
@@ -96,5 +108,18 @@ pub(crate) fn backward(root: Tensor) {
                 backward_fn(grad);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Node;
+    use ndarray::array;
+
+    #[test]
+    #[should_panic(expected = "gradient shape mismatch")]
+    fn rejects_broadcastable_gradient() {
+        let mut node = Node::new(array![1.0, 2.0].into_dyn(), true);
+        node.add_grad(array![1.0].into_dyn());
     }
 }

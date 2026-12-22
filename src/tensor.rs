@@ -23,6 +23,26 @@ impl Tensor {
         self.node.borrow().data.clone()
     }
 
+    /// Dimensions of the tensor in axis order.
+    pub fn shape(&self) -> Vec<usize> {
+        self.node.borrow().data.shape().to_vec()
+    }
+
+    /// Number of elements (one for a rank-zero scalar).
+    pub fn numel(&self) -> usize {
+        self.node.borrow().data.len()
+    }
+
+    /// Whether operations on this tensor record derivatives.
+    pub fn requires_grad(&self) -> bool {
+        self.node.borrow().requires_grad
+    }
+
+    /// Copy the values into an independent tensor with no gradient history.
+    pub fn detach(&self) -> Tensor {
+        Tensor::new(self.data(), false)
+    }
+
     /// Retrieve a copy of the accumulated gradients.
     pub fn grad(&self) -> Option<ArrayD<f32>> {
         self.node.borrow().grad.clone()
@@ -33,9 +53,17 @@ impl Tensor {
         self.node.borrow_mut().zero_grad();
     }
 
-    /// Perform the backward pass starting from this tensor.
+    /// Differentiate the sum of this tensor's elements.
     pub fn backward(&self) {
-        crate::autograd::backward(self.clone());
+        let seed = ArrayD::ones(self.node.borrow().data.raw_dim());
+        self.backward_with_grad(seed);
+    }
+
+    /// Compute a vector-Jacobian product with a supplied upstream gradient.
+    ///
+    /// Panics if the gradient shape does not exactly match the output.
+    pub fn backward_with_grad(&self, gradient: ArrayD<f32>) {
+        crate::autograd::backward(self.clone(), gradient);
     }
 
     /// Add two tensors together.
@@ -111,30 +139,106 @@ impl Tensor {
         }
     }
 
+    /// Construct an element-wise op from its value and local derivative.
+    /// The derivative receives both the original input and the computed output.
+    fn unary_with_grad(
+        &self,
+        forward: impl Fn(f32) -> f32,
+        derivative: impl Fn(f32, f32) -> f32,
+    ) -> Tensor {
+        let data = self.node.borrow();
+        let result = data.data.mapv(forward);
+        let local = data.requires_grad.then(|| {
+            ndarray::Zip::from(&data.data)
+                .and(&result)
+                .map_collect(|&x, &y| derivative(x, y))
+        });
+        let mut node = Node::new(result, data.requires_grad);
+        if let Some(local) = local {
+            let parent = self.clone();
+            node.backward_fn = Some(Box::new(move |grad| {
+                parent.node.borrow_mut().add_grad(grad * &local);
+            }));
+            node.parents = vec![self.clone()];
+        }
+        Tensor {
+            node: Rc::new(RefCell::new(node)),
+        }
+    }
+
+    /// Multiply every element by a constant without creating a scalar graph node.
+    pub fn scale(&self, factor: f32) -> Tensor {
+        self.unary_with_grad(|x| x * factor, |_, _| factor)
+    }
+
+    /// Element-wise exponential.
+    pub fn exp(&self) -> Tensor {
+        self.unary_with_grad(f32::exp, |_, y| y)
+    }
+
+    /// Element-wise natural logarithm (defined for positive inputs).
+    pub fn ln(&self) -> Tensor {
+        self.unary_with_grad(f32::ln, |x, _| x.recip())
+    }
+
+    /// Element-wise square, with a single parent in the computation graph.
+    pub fn square(&self) -> Tensor {
+        self.unary_with_grad(|x| x * x, |x, _| 2.0 * x)
+    }
+
+    /// Element-wise absolute value, using a zero subgradient at zero.
+    pub fn abs(&self) -> Tensor {
+        self.unary_with_grad(f32::abs, |x, _| if x == 0.0 { 0.0 } else { x.signum() })
+    }
+
     /// ReLU activation function.
     pub fn relu(&self) -> Tensor {
-        let self_data = self.data();
-        let result_data = self_data.mapv(|x| if x > 0.0 { x } else { 0.0 });
+        self.unary_with_grad(
+            |x| if x > 0.0 { x } else { 0.0 },
+            |x, _| if x > 0.0 { 1.0 } else { 0.0 },
+        )
+    }
 
-        let requires_grad = self.node.borrow().requires_grad;
-        let mut result_node = Node::new(result_data, requires_grad);
-
-        if requires_grad {
-            let self_clone = self.clone();
-            let self_data_clone = self_data.clone();
-
-            result_node.backward_fn = Some(Box::new(move |grad: &ArrayD<f32>| {
-                if self_clone.node.borrow().requires_grad {
-                    let grad_self =
-                        grad * self_data_clone.mapv(|x| if x > 0.0 { 1.0 } else { 0.0 });
-                    self_clone.node.borrow_mut().add_grad(grad_self);
-                }
+    /// Reshape values in logical row-major order without detaching gradients.
+    ///
+    /// Panics if the requested shape has a different element count.
+    pub fn reshape(&self, shape: &[usize]) -> Tensor {
+        let data = self.data();
+        let old_shape = data.raw_dim();
+        let result = ArrayD::from_shape_vec(ndarray::IxDyn(shape), data.iter().copied().collect())
+            .expect("reshape requires the same element count");
+        let mut node = Node::new(result, self.requires_grad());
+        if node.requires_grad {
+            let parent = self.clone();
+            node.backward_fn = Some(Box::new(move |grad| {
+                let g = ArrayD::from_shape_vec(old_shape.clone(), grad.iter().copied().collect())
+                    .expect("reshape gradient preserves element count");
+                parent.node.borrow_mut().add_grad(g);
             }));
-            result_node.parents = vec![self.clone()];
+            node.parents = vec![self.clone()];
         }
-
         Tensor {
-            node: Rc::new(RefCell::new(result_node)),
+            node: Rc::new(RefCell::new(node)),
+        }
+    }
+
+    /// Swap the two axes of a matrix; gradients are transposed back.
+    pub fn transpose(&self) -> Tensor {
+        let data = self.data();
+        assert_eq!(data.ndim(), 2, "transpose requires a matrix");
+        let mut node = Node::new(data.reversed_axes(), self.requires_grad());
+        if node.requires_grad {
+            let parent = self.clone();
+            node.backward_fn = Some(Box::new(move |grad| {
+                parent
+                    .node
+                    .borrow_mut()
+                    .add_grad(grad.clone().reversed_axes());
+            }));
+            node.parents = vec![self.clone()];
+        }
+        Tensor {
+            node: Rc::new(RefCell::new(node)),
         }
     }
 
@@ -181,6 +285,38 @@ impl Tensor {
         }
     }
 
+    /// Element-wise division `self / other`, with broadcasting.
+    pub fn div(&self, other: &Tensor) -> Tensor {
+        let numerator = self.data();
+        let denominator = other.data();
+        let quotient = &numerator / &denominator;
+        let mut node = Node::new(
+            quotient.clone(),
+            self.requires_grad() || other.requires_grad(),
+        );
+        if node.requires_grad {
+            let left = self.clone();
+            let right = other.clone();
+            let left_shape = numerator.shape().to_vec();
+            let right_shape = denominator.shape().to_vec();
+            node.backward_fn = Some(Box::new(move |grad| {
+                if left.requires_grad() {
+                    let g = crate::autograd::reduce_grad_to_shape(grad / &denominator, &left_shape);
+                    left.node.borrow_mut().add_grad(g);
+                }
+                if right.requires_grad() {
+                    let g = -(grad * &quotient) / &denominator;
+                    let g = crate::autograd::reduce_grad_to_shape(g, &right_shape);
+                    right.node.borrow_mut().add_grad(g);
+                }
+            }));
+            node.parents = vec![self.clone(), other.clone()];
+        }
+        Tensor {
+            node: Rc::new(RefCell::new(node)),
+        }
+    }
+
     /// Element-wise subtraction `self - other` (with broadcasting).
     pub fn sub(&self, other: &Tensor) -> Tensor {
         let self_data = self.data();
@@ -211,6 +347,30 @@ impl Tensor {
         }
     }
 
+    /// Sum along one axis, removing that dimension from the output.
+    pub fn sum_axis(&self, axis: usize) -> Tensor {
+        let data = self.data();
+        assert!(axis < data.ndim(), "sum_axis axis out of bounds");
+        let axis = ndarray::Axis(axis);
+        let shape = data.raw_dim();
+        let mut node = Node::new(data.sum_axis(axis), self.requires_grad());
+        if node.requires_grad {
+            let parent = self.clone();
+            node.backward_fn = Some(Box::new(move |grad| {
+                let expanded = grad.view().insert_axis(axis);
+                let g = expanded
+                    .broadcast(shape.clone())
+                    .expect("sum gradient shape")
+                    .to_owned();
+                parent.node.borrow_mut().add_grad(g);
+            }));
+            node.parents = vec![self.clone()];
+        }
+        Tensor {
+            node: Rc::new(RefCell::new(node)),
+        }
+    }
+
     /// Sum of all elements, returning a scalar (shape `[1]`) tensor.
     pub fn sum(&self) -> Tensor {
         let self_data = self.data();
@@ -236,9 +396,22 @@ impl Tensor {
         }
     }
 
+    /// Mean along one axis, removing that dimension from the output.
+    ///
+    /// Panics if the axis is invalid or contains no elements.
+    pub fn mean_axis(&self, axis: usize) -> Tensor {
+        let shape = self.shape();
+        let length = *shape.get(axis).expect("mean_axis axis out of bounds");
+        assert!(length > 0, "mean_axis requires a nonempty axis");
+        self.sum_axis(axis).scale(1.0 / length as f32)
+    }
+
     /// Mean of all elements, returning a scalar (shape `[1]`) tensor.
+    ///
+    /// Panics if the input contains no elements.
     pub fn mean(&self) -> Tensor {
         let self_data = self.data();
+        assert!(!self_data.is_empty(), "mean requires a nonempty tensor");
         let n = self_data.len() as f32;
         let result_data = ndarray::Array::from_elem((1,), self_data.sum() / n).into_dyn();
         let requires_grad = self.node.borrow().requires_grad;
@@ -262,45 +435,62 @@ impl Tensor {
 
     /// Sigmoid activation `1 / (1 + e^-x)`.
     pub fn sigmoid(&self) -> Tensor {
-        let s = self.data().mapv(|x| 1.0 / (1.0 + (-x).exp()));
-        let requires_grad = self.node.borrow().requires_grad;
-        let mut result_node = Node::new(s.clone(), requires_grad);
-
-        if requires_grad {
-            let self_clone = self.clone();
-            result_node.backward_fn = Some(Box::new(move |grad: &ArrayD<f32>| {
-                if self_clone.node.borrow().requires_grad {
-                    // d(sigmoid)/dx = s * (1 - s)
-                    let local = &s * &s.mapv(|v| 1.0 - v);
-                    self_clone.node.borrow_mut().add_grad(grad * &local);
+        self.unary_with_grad(
+            |x| {
+                let e = (-x.abs()).exp();
+                if x >= 0.0 {
+                    1.0 / (1.0 + e)
+                } else {
+                    e / (1.0 + e)
                 }
-            }));
-            result_node.parents = vec![self.clone()];
-        }
-        Tensor {
-            node: Rc::new(RefCell::new(result_node)),
-        }
+            },
+            |x, _| {
+                let e = (-x.abs()).exp();
+                e / (1.0 + e).powi(2)
+            },
+        )
     }
 
     /// Hyperbolic tangent activation.
     pub fn tanh(&self) -> Tensor {
-        let t = self.data().mapv(|x| x.tanh());
-        let requires_grad = self.node.borrow().requires_grad;
-        let mut result_node = Node::new(t.clone(), requires_grad);
+        self.unary_with_grad(f32::tanh, |_, y| 1.0 - y * y)
+    }
 
-        if requires_grad {
-            let self_clone = self.clone();
-            result_node.backward_fn = Some(Box::new(move |grad: &ArrayD<f32>| {
-                if self_clone.node.borrow().requires_grad {
-                    // d(tanh)/dx = 1 - tanh^2
-                    let local = t.mapv(|v| 1.0 - v * v);
-                    self_clone.node.borrow_mut().add_grad(grad * &local);
-                }
+    /// Normalize finite logits into probabilities along a nonempty axis.
+    pub fn softmax(&self, axis: usize) -> Tensor {
+        self.log_softmax(axis).exp()
+    }
+
+    /// Log-normalize logits along an axis using a max-shifted log-sum-exp.
+    ///
+    /// The axis must be in bounds and nonempty. Logits should be finite.
+    pub fn log_softmax(&self, axis: usize) -> Tensor {
+        let mut data = self.data();
+        assert!(axis < data.ndim(), "log_softmax axis out of bounds");
+        assert!(
+            data.shape()[axis] > 0,
+            "log_softmax requires a nonempty axis"
+        );
+        let axis = ndarray::Axis(axis);
+        for mut lane in data.lanes_mut(axis) {
+            let max = lane.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+            lane.mapv_inplace(|x| x - max);
+            let log_sum = lane.iter().map(|x| x.exp()).sum::<f32>().ln();
+            lane.mapv_inplace(|x| x - log_sum);
+        }
+        let mut node = Node::new(data, self.requires_grad());
+        if node.requires_grad {
+            let parent = self.clone();
+            let probabilities = node.data.mapv(f32::exp);
+            node.backward_fn = Some(Box::new(move |grad| {
+                let total = grad.sum_axis(axis).insert_axis(axis);
+                let g = grad - &(&probabilities * &total);
+                parent.node.borrow_mut().add_grad(g);
             }));
-            result_node.parents = vec![self.clone()];
+            node.parents = vec![self.clone()];
         }
         Tensor {
-            node: Rc::new(RefCell::new(result_node)),
+            node: Rc::new(RefCell::new(node)),
         }
     }
 }

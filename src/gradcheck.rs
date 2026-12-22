@@ -27,16 +27,50 @@ fn set_flat(t: &Tensor, flat: usize, val: f32) {
     }
 }
 
+// A user-supplied objective can panic while an input is perturbed. Restore the
+// shared tensor value on both the normal path and during stack unwinding.
+struct Perturbation<'a> {
+    tensor: &'a Tensor,
+    flat: usize,
+    original: f32,
+}
+
+impl Drop for Perturbation<'_> {
+    fn drop(&mut self) {
+        set_flat(self.tensor, self.flat, self.original);
+    }
+}
+
 /// Checks the gradients of `f` w.r.t. each tensor in `inputs`.
 ///
 /// `f` maps the inputs to an output tensor; the scalar objective is `sum(out)`,
 /// which matches `backward()` seeding the root gradient with ones. Inputs must
 /// have `requires_grad = true`. Returns the maximum absolute deviation between
 /// numerical and analytical gradients over all input elements.
+///
+/// Panics for a nonpositive/nonfinite epsilon, negative/nonfinite tolerance,
+/// disabled gradients, or a set of inputs containing no elements.
 pub fn grad_check<F>(inputs: &[Tensor], f: F, eps: f32, tol: f32) -> GradCheckResult
 where
     F: Fn(&[Tensor]) -> Tensor,
 {
+    assert!(
+        eps.is_finite() && eps > 0.0,
+        "epsilon must be finite and positive"
+    );
+    assert!(
+        tol.is_finite() && tol >= 0.0,
+        "tolerance must be finite and nonnegative"
+    );
+    assert!(
+        inputs.iter().all(Tensor::requires_grad),
+        "all inputs must require gradients"
+    );
+    assert!(
+        inputs.iter().any(|t| t.numel() > 0),
+        "gradient check needs at least one element"
+    );
+
     // Analytical gradients from the backward pass.
     for t in inputs {
         t.zero_grad();
@@ -59,15 +93,31 @@ where
         let n = t.data().len();
         for flat in 0..n {
             let orig = get_flat(t, flat);
-            set_flat(t, flat, orig + eps);
+            let plus_value = orig + eps;
+            let minus_value = orig - eps;
+            let width = plus_value - minus_value;
+            if !width.is_finite() || plus_value == orig || minus_value == orig {
+                max_abs_diff = f32::INFINITY;
+                continue;
+            }
+            let restore = Perturbation {
+                tensor: t,
+                flat,
+                original: orig,
+            };
+            set_flat(t, flat, plus_value);
             let plus = objective(inputs);
-            set_flat(t, flat, orig - eps);
+            set_flat(t, flat, minus_value);
             let minus = objective(inputs);
-            set_flat(t, flat, orig); // restore
+            drop(restore);
 
-            let numerical = (plus - minus) / (2.0 * eps);
+            let numerical = (plus - minus) / width;
             let analytic = analytical[ti].iter().nth(flat).copied().unwrap_or(0.0);
-            max_abs_diff = max_abs_diff.max((numerical - analytic).abs());
+            if !numerical.is_finite() || !analytic.is_finite() {
+                max_abs_diff = f32::INFINITY;
+            } else {
+                max_abs_diff = max_abs_diff.max((numerical - analytic).abs());
+            }
         }
     }
 
