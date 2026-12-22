@@ -6,6 +6,23 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn gradcheck_mean_axis_with_weighted_columns() {
+    let a = t((2, 3), vec![1.0, 2.0, 3.0, 5.0, 6.0, 7.0]);
+    let weights = Tensor::new(ndarray::array![0.5, 2.0, -1.0].into_dyn(), false);
+    assert_eq!(
+        a.mean_axis(0).data(),
+        ndarray::array![3.0, 4.0, 5.0].into_dyn()
+    );
+    assert_grad_check("mean_axis", &[a], |x| x[0].mean_axis(0).mul(&weights));
+}
+
+#[test]
+#[should_panic(expected = "mean_axis requires a nonempty axis")]
+fn mean_axis_rejects_empty_reduction() {
+    Tensor::new(ndarray::ArrayD::zeros(vec![2, 0]), true).mean_axis(1);
+}
+
+#[test]
 fn gradcheck_sum_axis_with_nonuniform_upstream_gradient() {
     let a = t((2, 3), vec![0.5, -0.3, 1.1, 0.2, -0.8, 0.9]);
     let weights = Tensor::new(ndarray::array![2.0, -1.0].into_dyn(), false);

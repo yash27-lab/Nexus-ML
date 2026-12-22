@@ -396,6 +396,16 @@ impl Tensor {
         }
     }
 
+    /// Mean along one axis, removing that dimension from the output.
+    ///
+    /// Panics if the axis is invalid or contains no elements.
+    pub fn mean_axis(&self, axis: usize) -> Tensor {
+        let shape = self.shape();
+        let length = *shape.get(axis).expect("mean_axis axis out of bounds");
+        assert!(length > 0, "mean_axis requires a nonempty axis");
+        self.sum_axis(axis).scale(1.0 / length as f32)
+    }
+
     /// Mean of all elements, returning a scalar (shape `[1]`) tensor.
     pub fn mean(&self) -> Tensor {
         let self_data = self.data();
