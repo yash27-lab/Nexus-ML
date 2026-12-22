@@ -6,6 +6,23 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn gradcheck_reshape_noncontiguous_input() {
+    let data = ndarray::array![[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]];
+    let a = Tensor::new(data.reversed_axes().into_dyn(), true);
+    let weights = Tensor::new(
+        ndarray::array![[1.0, -2.0], [3.0, 4.0], [0.5, -1.0]].into_dyn(),
+        false,
+    );
+    assert_eq!(
+        a.reshape(&[6]).data(),
+        ndarray::array![1.0, 4.0, 2.0, 5.0, 3.0, 6.0].into_dyn()
+    );
+    assert_grad_check("reshape", &[a], |x| {
+        x[0].reshape(&[6]).mul(&weights.reshape(&[6]))
+    });
+}
+
+#[test]
 fn gradcheck_div_broadcasts_both_operands() {
     let a = t((2, 1), vec![0.5, -1.1]);
     let b = t((1, 3), vec![0.7, -1.5, 2.0]);

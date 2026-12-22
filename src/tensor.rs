@@ -199,6 +199,29 @@ impl Tensor {
         )
     }
 
+    /// Reshape values in logical row-major order without detaching gradients.
+    ///
+    /// Panics if the requested shape has a different element count.
+    pub fn reshape(&self, shape: &[usize]) -> Tensor {
+        let data = self.data();
+        let old_shape = data.raw_dim();
+        let result = ArrayD::from_shape_vec(ndarray::IxDyn(shape), data.iter().copied().collect())
+            .expect("reshape requires the same element count");
+        let mut node = Node::new(result, self.requires_grad());
+        if node.requires_grad {
+            let parent = self.clone();
+            node.backward_fn = Some(Box::new(move |grad| {
+                let g = ArrayD::from_shape_vec(old_shape.clone(), grad.iter().copied().collect())
+                    .expect("reshape gradient preserves element count");
+                parent.node.borrow_mut().add_grad(g);
+            }));
+            node.parents = vec![self.clone()];
+        }
+        Tensor {
+            node: Rc::new(RefCell::new(node)),
+        }
+    }
+
     /// Matrix multiplication (assumes 2D tensors).
     pub fn matmul(&self, other: &Tensor) -> Tensor {
         let self_data = self.data();
