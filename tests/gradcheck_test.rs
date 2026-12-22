@@ -6,6 +6,30 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn gradcheck_softmax_weighted_columns() {
+    let logits = t((2, 3), vec![0.5, -0.3, 1.1, 0.2, -0.8, 0.9]);
+    let weights = Tensor::new(
+        ndarray::array![[1.0, -0.5, 2.0], [0.5, 2.0, -1.0]].into_dyn(),
+        false,
+    );
+    assert_grad_check("softmax", &[logits], |x| x[0].softmax(0).mul(&weights));
+}
+
+#[test]
+fn softmax_normalizes_each_row_independently() {
+    let logits = t(
+        (2, 3),
+        vec![1000.0, 1000.0, -1000.0, -1000.0, -1000.0, -1000.0],
+    );
+    let probabilities = logits.softmax(1);
+    for sum in probabilities.data().sum_axis(ndarray::Axis(1)) {
+        assert!((sum - 1.0).abs() < 1e-6);
+    }
+    probabilities.backward();
+    assert!(logits.grad().unwrap().iter().all(|g| g.abs() < 1e-6));
+}
+
+#[test]
 fn gradcheck_log_softmax_weighted_rows() {
     let logits = t((2, 3), vec![0.5, -0.3, 1.1, 0.2, -0.8, 0.9]);
     let weights = Tensor::new(

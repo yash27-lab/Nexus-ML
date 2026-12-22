@@ -453,6 +453,11 @@ impl Tensor {
         self.unary_with_grad(f32::tanh, |_, y| 1.0 - y * y)
     }
 
+    /// Normalize finite logits into probabilities along a nonempty axis.
+    pub fn softmax(&self, axis: usize) -> Tensor {
+        self.log_softmax(axis).exp()
+    }
+
     /// Log-normalize logits along an axis using a max-shifted log-sum-exp.
     ///
     /// The axis must be in bounds and nonempty. Logits should be finite.

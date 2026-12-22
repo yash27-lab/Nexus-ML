@@ -61,9 +61,10 @@ Each has an analytical backward checked against finite differences:
 
 | Category | Ops |
 |----------|-----|
-| Arithmetic | `add`, `sub`, `mul` (all broadcasting-aware), `matmul` |
-| Activations | `relu`, `sigmoid`, `tanh` |
-| Reductions | `sum`, `mean` |
+| Arithmetic | `add`, `sub`, `mul`, `div` (broadcasting-aware), `scale`, `square`, `abs`, `exp`, `ln`, `matmul` |
+| Activations | `relu`, `sigmoid`, `tanh`, `softmax`, `log_softmax` |
+| Reductions | `sum`, `mean`, `sum_axis`, `mean_axis` |
+| Shape operations | `reshape`, matrix `transpose` |
 | Layers | `Linear` (weight + optional bias) |
 | Loss | `mse_loss` |
 | Optimizers | `SGD`, `AdamW` (with bias correction + decoupled weight decay) |
@@ -109,8 +110,11 @@ prod_model.load_state_dict(weights);
 
 - `Tensor` is an `Rc<RefCell<Node>>` into a dynamic graph. Each op records a
   `backward_fn` closure and its parents.
-- `backward()` does a topological sort from the root, seeds the root gradient with
-  ones, and walks nodes in reverse, accumulating gradients into each parameter.
+- `backward()` uses an iterative topological traversal and seeds the output with
+  ones; `backward_with_grad` accepts an explicit gradient of the output's shape.
+  Each pass clears intermediate gradients while accumulating leaf gradients.
+  Use `zero_grad()` between independent training steps or `detach()` to stop
+  tracking gradients.
 - Broadcasting is handled by `reduce_grad_to_shape`, which sums an upstream gradient
   back to its operand's shape.
 
@@ -133,7 +137,7 @@ replacement. Honest next steps:
    attention layers.
 2. **GPU backend** via `wgpu` or `cudarc`.
 3. **`#[derive(StatefulModule)]`** to generate `state_dict` automatically (it's manual today).
-4. Broader op coverage (softmax, cross-entropy) and a multi-threaded `DataLoader`.
+4. Cross-entropy loss and a multi-threaded `DataLoader`.
 
 Contributions welcome — every new op must ship with a `gradcheck` test.
 
