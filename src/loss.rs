@@ -1,6 +1,21 @@
 use crate::Tensor;
 use ndarray::ArrayD;
 
+/// Mean negative log likelihood for a [batch, classes] matrix of finite logits.
+/// Supply exactly one zero-based class index per row. No softmax is needed.
+pub fn cross_entropy_loss(logits: &Tensor, labels: &[usize]) -> Tensor {
+    let shape = logits.shape();
+    assert!(
+        shape.len() == 2 && shape[0] > 0 && shape[1] > 0,
+        "cross_entropy_loss requires a nonempty logits matrix"
+    );
+    assert!(
+        logits.data().iter().all(|v| v.is_finite()),
+        "logits must be finite"
+    );
+    logits.log_softmax(1).gather_rows(labels).mean().scale(-1.0)
+}
+
 /// Mean absolute error, with zero subgradient for exact matches.
 ///
 /// Like MSE, the operation broadcasts targets and does not differentiate them.
