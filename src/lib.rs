@@ -5,6 +5,7 @@ pub mod example_model;
 pub mod gradcheck;
 pub mod io;
 pub mod loss;
+pub mod metrics;
 pub mod nn;
 pub mod optim;
 pub mod tensor;
