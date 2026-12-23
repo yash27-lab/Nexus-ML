@@ -433,6 +433,21 @@ impl Tensor {
         }
     }
 
+    /// Numerically stable softplus, log(1 + exp(x)).
+    pub fn softplus(&self) -> Tensor {
+        self.unary_with_grad(
+            |x| x.max(0.0) + (-x.abs()).exp().ln_1p(),
+            |x, _| {
+                let e = (-x.abs()).exp();
+                if x >= 0.0 {
+                    1.0 / (1.0 + e)
+                } else {
+                    e / (1.0 + e)
+                }
+            },
+        )
+    }
+
     /// Sigmoid activation `1 / (1 + e^-x)`.
     pub fn sigmoid(&self) -> Tensor {
         self.unary_with_grad(

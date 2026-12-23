@@ -6,6 +6,21 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn gradcheck_softplus() {
+    let x = t((2, 2), vec![-2.0, -0.25, 0.5, 2.0]);
+    assert_grad_check("softplus", &[x], |x| x[0].softplus());
+}
+
+#[test]
+fn softplus_is_finite_at_large_logits() {
+    let x = t((1, 2), vec![-1000.0, 1000.0]);
+    let out = x.softplus();
+    assert_eq!(out.data(), ndarray::array![[0.0, 1000.0]].into_dyn());
+    out.backward();
+    assert_eq!(x.grad().unwrap(), ndarray::array![[0.0, 1.0]].into_dyn());
+}
+
+#[test]
 fn gradcheck_restores_input_after_objective_panics() {
     let a = t((1, 1), vec![1.0]);
     let alias = a.clone();
