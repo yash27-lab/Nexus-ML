@@ -1,6 +1,34 @@
 use crate::Tensor;
 use ndarray::ArrayD;
 
+/// Mean binary cross entropy from finite logits and targets in [0, 1].
+/// Shapes must match exactly; targets are treated as constants.
+pub fn binary_cross_entropy_with_logits(logits: &Tensor, targets: &Tensor) -> Tensor {
+    assert_eq!(
+        logits.shape(),
+        targets.shape(),
+        "binary loss shape mismatch"
+    );
+    assert!(logits.numel() > 0, "binary loss requires nonempty inputs");
+    assert!(
+        logits.data().iter().all(|v| v.is_finite()),
+        "logits must be finite"
+    );
+    assert!(
+        targets.data().iter().all(|v| (0.0..=1.0).contains(v)),
+        "targets must be in [0, 1]"
+    );
+    let targets = targets.detach();
+    let one = Tensor::new(ndarray::arr0(1.0).into_dyn(), false);
+    // Avoid log(sigmoid(x)) and subtracting nearly equal large values.
+    logits
+        .scale(-1.0)
+        .softplus()
+        .mul(&targets)
+        .add(&logits.softplus().mul(&one.sub(&targets)))
+        .mean()
+}
+
 /// Mean negative log likelihood for a [batch, classes] matrix of finite logits.
 /// Supply exactly one zero-based class index per row. No softmax is needed.
 pub fn cross_entropy_loss(logits: &Tensor, labels: &[usize]) -> Tensor {

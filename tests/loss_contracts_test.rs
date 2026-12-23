@@ -3,6 +3,29 @@ use nexus_ml::loss::{l1_loss, mse_loss};
 use nexus_ml::Tensor;
 
 #[test]
+fn binary_loss_handles_extreme_logits_and_constant_targets() {
+    let logits = Tensor::new(array![-1000.0, 1000.0, -1000.0, 1000.0].into_dyn(), true);
+    let targets = Tensor::new(array![0.0, 1.0, 1.0, 0.0].into_dyn(), true);
+    let loss = nexus_ml::loss::binary_cross_entropy_with_logits(&logits, &targets);
+    assert_eq!(loss.data()[[0]], 500.0);
+    loss.backward();
+    assert_eq!(
+        logits.grad().unwrap(),
+        array![0.0, 0.0, -0.25, 0.25].into_dyn()
+    );
+    assert!(targets.grad().is_none());
+}
+
+#[test]
+fn gradcheck_binary_loss() {
+    let logits = Tensor::new(array![-2.0, 0.5, 1.0].into_dyn(), true);
+    let targets = Tensor::new(array![0.0, 0.25, 1.0].into_dyn(), false);
+    nexus_ml::gradcheck::assert_grad_check("binary_loss", &[logits], |x| {
+        nexus_ml::loss::binary_cross_entropy_with_logits(&x[0], &targets)
+    });
+}
+
+#[test]
 fn multiclass_cross_entropy_gradient_and_value() {
     let logits = Tensor::new(array![[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]].into_dyn(), true);
     let loss = nexus_ml::loss::cross_entropy_loss(&logits, &[0, 2]);
