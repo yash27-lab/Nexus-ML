@@ -282,6 +282,37 @@ impl Tensor {
         }
     }
 
+    /// Select indices along an axis, preserving their order and duplicates.
+    /// Backward adds contributions from repeated indices.
+    pub fn index_select(&self, axis: usize, indices: &[usize]) -> Tensor {
+        let data = self.data();
+        assert!(axis < data.ndim(), "index_select axis out of bounds");
+        assert!(
+            indices.iter().all(|&i| i < data.shape()[axis]),
+            "index out of range"
+        );
+        let axis = ndarray::Axis(axis);
+        let shape = data.raw_dim();
+        let result = data.select(axis, indices);
+        let mut node = Node::new(result, self.requires_grad());
+        if node.requires_grad {
+            let parent = self.clone();
+            let indices = indices.to_vec();
+            node.backward_fn = Some(Box::new(move |grad| {
+                let mut scattered = ArrayD::zeros(shape.clone());
+                for (out_index, &in_index) in indices.iter().enumerate() {
+                    let mut destination = scattered.index_axis_mut(axis, in_index);
+                    destination += &grad.index_axis(axis, out_index);
+                }
+                parent.node.borrow_mut().add_grad(scattered);
+            }));
+            node.parents = vec![self.clone()];
+        }
+        Tensor {
+            node: Rc::new(RefCell::new(node)),
+        }
+    }
+
     /// Select one column per row of a matrix, returning a vector.
     /// Backward scatters gradients into the selected columns.
     pub fn gather_rows(&self, columns: &[usize]) -> Tensor {

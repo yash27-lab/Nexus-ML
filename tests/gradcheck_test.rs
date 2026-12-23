@@ -6,6 +6,22 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn gradcheck_index_select_with_repeated_indices() {
+    let a = t((2, 2), vec![1.0, 2.0, 3.0, 4.0]);
+    let selected = a.index_select(0, &[1, 0, 1]);
+    assert_eq!(
+        selected.data(),
+        ndarray::array![[3.0, 4.0], [1.0, 2.0], [3.0, 4.0]].into_dyn()
+    );
+    selected.backward();
+    assert_eq!(
+        a.grad().unwrap(),
+        ndarray::array![[1.0, 1.0], [2.0, 2.0]].into_dyn()
+    );
+    assert_grad_check("index_select", &[a], |x| x[0].index_select(1, &[1, 0, 1]));
+}
+
+#[test]
 fn gradcheck_explicit_broadcast() {
     let a = t((1, 2), vec![1.0, 2.0]);
     assert_eq!(
