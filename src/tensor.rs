@@ -141,7 +141,7 @@ impl Tensor {
 
     /// Construct an element-wise op from its value and local derivative.
     /// The derivative receives both the original input and the computed output.
-    fn unary_with_grad(
+    pub(crate) fn unary_with_grad(
         &self,
         forward: impl Fn(f32) -> f32,
         derivative: impl Fn(f32, f32) -> f32,

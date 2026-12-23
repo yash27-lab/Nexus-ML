@@ -44,6 +44,28 @@ pub fn cross_entropy_loss(logits: &Tensor, labels: &[usize]) -> Tensor {
     logits.log_softmax(1).gather_rows(labels).mean().scale(-1.0)
 }
 
+/// Mean Huber loss: quadratic near zero, linear beyond delta.
+/// Targets broadcast and do not receive gradients. Delta must be positive.
+pub fn huber_loss(predictions: &Tensor, targets: &Tensor, delta: f32) -> Tensor {
+    assert!(
+        delta.is_finite() && delta > 0.0,
+        "Huber delta must be finite and positive"
+    );
+    predictions
+        .sub(&targets.detach())
+        .unary_with_grad(
+            |x| {
+                if x.abs() <= delta {
+                    0.5 * x * x
+                } else {
+                    delta * (x.abs() - 0.5 * delta)
+                }
+            },
+            |x, _| x.clamp(-delta, delta),
+        )
+        .mean()
+}
+
 /// Mean absolute error, with zero subgradient for exact matches.
 ///
 /// Like MSE, the operation broadcasts targets and does not differentiate them.

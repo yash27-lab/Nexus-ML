@@ -3,6 +3,28 @@ use nexus_ml::loss::{l1_loss, mse_loss};
 use nexus_ml::Tensor;
 
 #[test]
+fn huber_loss_caps_outlier_gradient() {
+    let p = Tensor::new(array![-4.0, 0.5, 4.0].into_dyn(), true);
+    let t = Tensor::new(ndarray::arr0(0.0).into_dyn(), false);
+    let loss = nexus_ml::loss::huber_loss(&p, &t, 1.0);
+    assert!((loss.data()[[0]] - 7.125 / 3.0).abs() < 1e-6);
+    loss.backward();
+    assert_eq!(
+        p.grad().unwrap(),
+        array![-1.0 / 3.0, 0.5 / 3.0, 1.0 / 3.0].into_dyn()
+    );
+}
+
+#[test]
+fn gradcheck_huber_loss() {
+    let p = Tensor::new(array![-4.0, 0.5, 4.0].into_dyn(), true);
+    let target = Tensor::new(ndarray::arr0(0.0).into_dyn(), false);
+    nexus_ml::gradcheck::assert_grad_check("huber_loss", &[p], |x| {
+        nexus_ml::loss::huber_loss(&x[0], &target, 1.0)
+    });
+}
+
+#[test]
 fn binary_loss_handles_extreme_logits_and_constant_targets() {
     let logits = Tensor::new(array![-1000.0, 1000.0, -1000.0, 1000.0].into_dyn(), true);
     let targets = Tensor::new(array![0.0, 1.0, 1.0, 0.0].into_dyn(), true);
