@@ -2,6 +2,17 @@ use ndarray::Array;
 use nexus_ml::nn::{Linear, Module as NnModule};
 use nexus_ml::{Module, Tensor};
 
+#[test]
+fn seeded_linear_initialization_is_reproducible() {
+    use rand::{rngs::StdRng, SeedableRng};
+    let a = Linear::new_with_rng(4, 3, true, &mut StdRng::seed_from_u64(19));
+    let b = Linear::new_with_rng(4, 3, true, &mut StdRng::seed_from_u64(19));
+    let c = Linear::new_with_rng(4, 3, true, &mut StdRng::seed_from_u64(20));
+    assert_eq!(a.weight.data(), b.weight.data());
+    assert_ne!(a.weight.data(), c.weight.data());
+    assert_eq!(a.bias.unwrap().data(), b.bias.unwrap().data());
+}
+
 #[derive(Module)]
 struct GenericBlock<M> {
     inner: M,

@@ -14,9 +14,24 @@ pub struct Linear {
 
 impl Linear {
     pub fn new(in_features: usize, out_features: usize, bias: bool) -> Self {
-        // Initialize with random uniform for now
+        Self::new_with_rng(in_features, out_features, bias, &mut rand::thread_rng())
+    }
+
+    /// Initialize with a caller-supplied random number generator.
+    pub fn new_with_rng<R: rand::Rng + ?Sized>(
+        in_features: usize,
+        out_features: usize,
+        bias: bool,
+        rng: &mut R,
+    ) -> Self {
         let weight_data =
-            Array::random((in_features, out_features), Uniform::new(-0.1, 0.1)).into_dyn();
+            Array::random_using((in_features, out_features), Uniform::new(-0.1, 0.1), rng)
+                .into_dyn();
+        Self::from_weights(weight_data, bias)
+    }
+
+    fn from_weights(weight_data: ndarray::ArrayD<f32>, bias: bool) -> Self {
+        let out_features = weight_data.shape()[1];
         let weight = Tensor::new(weight_data, true);
 
         let bias_tensor = if bias {
