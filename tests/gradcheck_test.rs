@@ -6,6 +6,20 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn gradcheck_gather_rows() {
+    let a = t((2, 3), vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
+    let selected = a.gather_rows(&[2, 0]);
+    assert_eq!(selected.data(), ndarray::array![3.0, 4.0].into_dyn());
+    assert_grad_check("gather_rows", &[a], |x| x[0].gather_rows(&[2, 0]));
+}
+
+#[test]
+#[should_panic(expected = "column index out of range")]
+fn gather_rows_rejects_invalid_column() {
+    t((1, 2), vec![1.0, 2.0]).gather_rows(&[2]);
+}
+
+#[test]
 fn gradcheck_leaky_relu() {
     let x = t((2, 2), vec![-2.0, -0.25, 0.5, 2.0]);
     assert_grad_check("leaky_relu", &[x], |x| x[0].leaky_relu(0.1));

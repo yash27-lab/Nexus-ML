@@ -260,6 +260,48 @@ impl Tensor {
         }
     }
 
+    /// Select one column per row of a matrix, returning a vector.
+    /// Backward scatters gradients into the selected columns.
+    pub fn gather_rows(&self, columns: &[usize]) -> Tensor {
+        let data = self
+            .data()
+            .into_dimensionality::<ndarray::Ix2>()
+            .expect("gather_rows requires a matrix");
+        assert_eq!(
+            columns.len(),
+            data.nrows(),
+            "one column index required per row"
+        );
+        assert!(
+            columns.iter().all(|&col| col < data.ncols()),
+            "column index out of range"
+        );
+        let result = ndarray::Array1::from_iter(
+            columns
+                .iter()
+                .enumerate()
+                .map(|(row, &col)| data[[row, col]]),
+        )
+        .into_dyn();
+        let mut node = Node::new(result, self.requires_grad());
+        if node.requires_grad {
+            let parent = self.clone();
+            let shape = data.dim();
+            let columns = columns.to_vec();
+            node.backward_fn = Some(Box::new(move |grad| {
+                let mut scattered = ndarray::Array2::zeros(shape);
+                for (row, &col) in columns.iter().enumerate() {
+                    scattered[[row, col]] = grad[[row]];
+                }
+                parent.node.borrow_mut().add_grad(scattered.into_dyn());
+            }));
+            node.parents = vec![self.clone()];
+        }
+        Tensor {
+            node: Rc::new(RefCell::new(node)),
+        }
+    }
+
     /// Matrix multiplication (assumes 2D tensors).
     pub fn matmul(&self, other: &Tensor) -> Tensor {
         let self_data = self.data();
