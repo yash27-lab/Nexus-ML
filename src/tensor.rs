@@ -181,6 +181,11 @@ impl Tensor {
         self.unary_with_grad(f32::ln, |x, _| x.recip())
     }
 
+    /// Element-wise square root. The derivative is finite for positive inputs.
+    pub fn sqrt(&self) -> Tensor {
+        self.unary_with_grad(f32::sqrt, |_, y| 0.5 / y)
+    }
+
     /// Element-wise square, with a single parent in the computation graph.
     pub fn square(&self) -> Tensor {
         self.unary_with_grad(|x| x * x, |x, _| 2.0 * x)

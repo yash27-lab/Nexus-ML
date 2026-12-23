@@ -6,6 +6,12 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn gradcheck_sqrt() {
+    let x = t((2, 2), vec![0.25, 1.0, 2.0, 4.0]);
+    assert_grad_check("sqrt", &[x], |x| x[0].sqrt());
+}
+
+#[test]
 fn gradcheck_softplus() {
     let x = t((2, 2), vec![-2.0, -0.25, 0.5, 2.0]);
     assert_grad_check("softplus", &[x], |x| x[0].softplus());
