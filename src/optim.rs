@@ -39,6 +39,13 @@ pub fn clip_grad_norm(parameters: &[Tensor], max_norm: f32) -> f64 {
     norm
 }
 
+fn validate_learning_rate(lr: f32) {
+    assert!(
+        lr.is_finite() && lr >= 0.0,
+        "learning rate must be finite and nonnegative"
+    );
+}
+
 pub trait Optimizer {
     fn step(&mut self);
     fn zero_grad(&mut self);
@@ -51,10 +58,21 @@ pub struct SGD {
 
 impl SGD {
     pub fn new(parameters: Vec<Tensor>, lr: f32) -> Self {
+        validate_learning_rate(lr);
         SGD {
             parameters: unique_parameters(parameters),
             lr,
         }
+    }
+
+    pub fn learning_rate(&self) -> f32 {
+        self.lr
+    }
+
+    /// Set a new learning rate without changing registered parameters.
+    pub fn set_learning_rate(&mut self, lr: f32) {
+        validate_learning_rate(lr);
+        self.lr = lr;
     }
 }
 
@@ -90,6 +108,7 @@ pub struct AdamW {
 
 impl AdamW {
     pub fn new(parameters: Vec<Tensor>, lr: f32) -> Self {
+        validate_learning_rate(lr);
         let parameters = unique_parameters(parameters);
         let mut m = Vec::new();
         let mut v = Vec::new();
@@ -111,6 +130,16 @@ impl AdamW {
             m,
             v,
         }
+    }
+
+    pub fn learning_rate(&self) -> f32 {
+        self.lr
+    }
+
+    /// Set a new learning rate without resetting moment estimates or steps.
+    pub fn set_learning_rate(&mut self, lr: f32) {
+        validate_learning_rate(lr);
+        self.lr = lr;
     }
 }
 
