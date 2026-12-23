@@ -3,6 +3,39 @@ use nexus_ml::nn::{Linear, Module as NnModule};
 use nexus_ml::{Module, Tensor};
 
 #[test]
+fn layer_norm_checks_input_and_affine_gradients() {
+    let layer = nexus_ml::nn::LayerNorm::new(3, 1e-3);
+    let x = Tensor::new(
+        ndarray::array![[1.0, 3.0, 2.0], [-3.0, 0.0, 3.0]].into_dyn(),
+        true,
+    );
+    let y = layer.forward(&x);
+    let data = y.data();
+    for row in data.outer_iter() {
+        assert!(row.sum().abs() < 1e-5);
+        assert!((row.mapv(|v| v * v).mean().unwrap() - 1.0).abs() < 0.002);
+    }
+    let coefficients = Tensor::new(
+        ndarray::array![[0.5, -1.0, 2.0], [-0.5, 0.75, 1.0]].into_dyn(),
+        false,
+    );
+    let inputs = [x, layer.weight.clone(), layer.bias.clone()];
+    nexus_ml::gradcheck::assert_grad_check("layer_norm", &inputs, |x| {
+        layer.forward(&x[0]).mul(&coefficients)
+    });
+}
+
+#[test]
+fn layer_norm_constant_row_produces_finite_output_and_gradients() {
+    let layer = nexus_ml::nn::LayerNorm::new(3, 1e-5);
+    let x = Tensor::new(ndarray::array![[4.0, 4.0, 4.0]].into_dyn(), true);
+    let y = layer.forward(&x);
+    assert_eq!(y.data(), ndarray::array![[0.0, 0.0, 0.0]].into_dyn());
+    y.backward();
+    assert!(x.grad().unwrap().iter().all(|v| v.is_finite()));
+}
+
+#[test]
 fn xavier_initialization_respects_fan_bound_and_bias_option() {
     use rand::{rngs::StdRng, SeedableRng};
     let layer = Linear::new_xavier_with_rng(8, 16, false, &mut StdRng::seed_from_u64(7));

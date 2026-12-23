@@ -86,3 +86,50 @@ impl Module for Linear {
         params
     }
 }
+
+/// Normalize each feature vector independently, then apply trainable scale and bias.
+pub struct LayerNorm {
+    pub weight: Tensor,
+    pub bias: Tensor,
+    features: usize,
+    eps: f32,
+}
+
+impl LayerNorm {
+    pub fn new(features: usize, eps: f32) -> Self {
+        assert!(features > 0, "LayerNorm requires positive features");
+        assert!(
+            eps.is_finite() && eps > 0.0,
+            "LayerNorm epsilon must be positive"
+        );
+        Self {
+            weight: Tensor::new(ndarray::Array1::ones(features).into_dyn(), true),
+            bias: Tensor::new(ndarray::Array1::zeros(features).into_dyn(), true),
+            features,
+            eps,
+        }
+    }
+
+    pub fn forward(&self, x: &Tensor) -> Tensor {
+        let mut shape = x.shape();
+        let axis = shape
+            .len()
+            .checked_sub(1)
+            .expect("LayerNorm needs a feature axis");
+        assert_eq!(shape[axis], self.features, "LayerNorm feature mismatch");
+        shape[axis] = 1;
+        let centered = x.sub(&x.mean_axis(axis).reshape(&shape));
+        let variance = centered.square().mean_axis(axis).reshape(&shape);
+        let eps = Tensor::new(ndarray::arr0(self.eps).into_dyn(), false);
+        centered
+            .div(&variance.add(&eps).sqrt())
+            .mul(&self.weight)
+            .add(&self.bias)
+    }
+}
+
+impl Module for LayerNorm {
+    fn parameters(&self) -> Vec<Tensor> {
+        vec![self.weight.clone(), self.bias.clone()]
+    }
+}
