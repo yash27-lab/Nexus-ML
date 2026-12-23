@@ -3,6 +3,33 @@ use nexus_ml::optim::{AdamW, Optimizer, SGD};
 use nexus_ml::Tensor;
 
 #[test]
+fn clipping_respects_global_norm_and_shared_parameters() {
+    let a = parameter(1.0);
+    let b = parameter(1.0);
+    a.scale(3.0).backward();
+    b.scale(4.0).backward();
+    let norm = nexus_ml::optim::clip_grad_norm(&[a.clone(), a.clone(), b.clone()], 2.5);
+    assert_eq!(norm, 5.0);
+    close(a.grad().unwrap()[[0]], 1.5);
+    close(b.grad().unwrap()[[0]], 2.0);
+    assert_eq!(nexus_ml::optim::clip_grad_norm(&[a.clone(), b], 5.0), 2.5);
+    close(a.grad().unwrap()[[0]], 1.5);
+}
+
+#[test]
+fn clipping_nonfinite_gradients_leaves_finite_gradients_untouched() {
+    let a = parameter(1.0);
+    let b = parameter(1.0);
+    a.scale(3.0).backward();
+    b.scale(f32::INFINITY).backward();
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        nexus_ml::optim::clip_grad_norm(&[a.clone(), b], 1.0);
+    }));
+    assert!(result.is_err());
+    assert_eq!(a.grad().unwrap()[[0]], 3.0);
+}
+
+#[test]
 fn sgd_shared_parameter_is_updated_once() {
     let x = parameter(2.0);
     let independent = parameter(2.0);
