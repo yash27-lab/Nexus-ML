@@ -217,6 +217,28 @@ impl Tensor {
         )
     }
 
+    /// Broadcast to the given compatible shape. Backward sums expanded axes.
+    pub fn broadcast_to(&self, shape: &[usize]) -> Tensor {
+        let data = self.data();
+        let original_shape = data.shape().to_vec();
+        let result = data
+            .broadcast(ndarray::IxDyn(shape))
+            .expect("incompatible broadcast shape")
+            .to_owned();
+        let mut node = Node::new(result, self.requires_grad());
+        if node.requires_grad {
+            let parent = self.clone();
+            node.backward_fn = Some(Box::new(move |grad| {
+                let g = crate::autograd::reduce_grad_to_shape(grad.clone(), &original_shape);
+                parent.node.borrow_mut().add_grad(g);
+            }));
+            node.parents = vec![self.clone()];
+        }
+        Tensor {
+            node: Rc::new(RefCell::new(node)),
+        }
+    }
+
     /// Reshape values in logical row-major order without detaching gradients.
     ///
     /// Panics if the requested shape has a different element count.

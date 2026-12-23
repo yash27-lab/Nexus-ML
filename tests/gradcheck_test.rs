@@ -6,6 +6,16 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn gradcheck_explicit_broadcast() {
+    let a = t((1, 2), vec![1.0, 2.0]);
+    assert_eq!(
+        a.broadcast_to(&[3, 2]).data(),
+        ndarray::array![[1.0, 2.0], [1.0, 2.0], [1.0, 2.0]].into_dyn()
+    );
+    assert_grad_check("broadcast_to", &[a], |x| x[0].broadcast_to(&[3, 2]));
+}
+
+#[test]
 fn gradcheck_gather_rows() {
     let a = t((2, 3), vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
     let selected = a.gather_rows(&[2, 0]);
