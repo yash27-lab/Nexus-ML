@@ -3,6 +3,16 @@ use nexus_ml::nn::{Linear, Module as NnModule};
 use nexus_ml::{Module, Tensor};
 
 #[test]
+fn xavier_initialization_respects_fan_bound_and_bias_option() {
+    use rand::{rngs::StdRng, SeedableRng};
+    let layer = Linear::new_xavier_with_rng(8, 16, false, &mut StdRng::seed_from_u64(7));
+    assert_eq!(layer.weight.shape(), vec![8, 16]);
+    assert!(layer.bias.is_none());
+    assert!(layer.weight.data().iter().all(|v| v.abs() <= 0.5));
+    assert!(layer.weight.data().iter().any(|v| v.abs() > 0.1));
+}
+
+#[test]
 fn seeded_linear_initialization_is_reproducible() {
     use rand::{rngs::StdRng, SeedableRng};
     let a = Linear::new_with_rng(4, 3, true, &mut StdRng::seed_from_u64(19));

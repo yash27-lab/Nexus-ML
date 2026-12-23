@@ -30,6 +30,27 @@ impl Linear {
         Self::from_weights(weight_data, bias)
     }
 
+    /// Xavier uniform weights in +/-sqrt(6 / (fan_in + fan_out)).
+    pub fn new_xavier_with_rng<R: rand::Rng + ?Sized>(
+        in_features: usize,
+        out_features: usize,
+        bias: bool,
+        rng: &mut R,
+    ) -> Self {
+        assert!(
+            in_features > 0 && out_features > 0,
+            "Xavier fan sizes must be positive"
+        );
+        let bound = (6.0 / (in_features as f64 + out_features as f64)).sqrt() as f32;
+        let weights = Array::random_using(
+            (in_features, out_features),
+            Uniform::new(-bound, bound),
+            rng,
+        )
+        .into_dyn();
+        Self::from_weights(weights, bias)
+    }
+
     fn from_weights(weight_data: ndarray::ArrayD<f32>, bias: bool) -> Self {
         let out_features = weight_data.shape()[1];
         let weight = Tensor::new(weight_data, true);
