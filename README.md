@@ -61,15 +61,23 @@ Each has an analytical backward checked against finite differences:
 
 | Category | Ops |
 |----------|-----|
-| Arithmetic | `add`, `sub`, `mul`, `div` (broadcasting-aware), `scale`, `square`, `abs`, `exp`, `ln`, `matmul` |
-| Activations | `relu`, `sigmoid`, `tanh`, `softmax`, `log_softmax` |
+| Arithmetic | `add`, `sub`, `mul`, `div` (broadcasting-aware), `scale`, `square`, `sqrt`, `abs`, `exp`, `ln`, `matmul` |
+| Activations | `relu`, `leaky_relu`, `sigmoid`, `tanh`, `softplus`, `softmax`, `log_softmax` |
 | Reductions | `sum`, `mean`, `sum_axis`, `mean_axis` |
-| Shape operations | `reshape`, matrix `transpose` |
-| Layers | `Linear` (weight + optional bias) |
-| Loss | `mse_loss`, `l1_loss` |
+| Shape operations | `reshape`, matrix `transpose`, `broadcast_to`, `index_select`, `gather_rows` |
+| Layers | `Linear` (weight + optional bias), `LayerNorm` |
+| Loss | `mse_loss`, `l1_loss`, `huber_loss`, `cross_entropy_loss`, `binary_cross_entropy_with_logits` |
 | Optimizers | `SGD`, `AdamW` (with bias correction + decoupled weight decay) |
 
 ## Usage
+
+Run the seeded three-class classification example, which trains on six synthetic
+points with cross-entropy and checks accuracy on three held-out points:
+
+```bash
+cargo run --release --example train_classifier
+```
+
 
 ```rust
 use nexus_ml::{Tensor, Module};
@@ -133,11 +141,11 @@ Implemented and verified: the items in the table above, the derive macro, safete
 I/O, and end-to-end batched training. This is a focused engine, **not** a PyTorch
 replacement. Honest next steps:
 
-1. **Batched/broadcasting `matmul`** (currently 2-D only) and `Conv2d` / `LayerNorm` /
+1. **Batched/broadcasting `matmul`** (currently 2-D only) and `Conv2d` /
    attention layers.
 2. **GPU backend** via `wgpu` or `cudarc`.
 3. **`#[derive(StatefulModule)]`** to generate `state_dict` automatically (it's manual today).
-4. Cross-entropy loss and a multi-threaded `DataLoader`.
+4. A multi-threaded `DataLoader`.
 
 Contributions welcome — every new op must ship with a `gradcheck` test.
 

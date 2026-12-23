@@ -1,6 +1,71 @@
 use crate::Tensor;
 use ndarray::ArrayD;
 
+/// Mean binary cross entropy from finite logits and targets in [0, 1].
+/// Shapes must match exactly; targets are treated as constants.
+pub fn binary_cross_entropy_with_logits(logits: &Tensor, targets: &Tensor) -> Tensor {
+    assert_eq!(
+        logits.shape(),
+        targets.shape(),
+        "binary loss shape mismatch"
+    );
+    assert!(logits.numel() > 0, "binary loss requires nonempty inputs");
+    assert!(
+        logits.data().iter().all(|v| v.is_finite()),
+        "logits must be finite"
+    );
+    assert!(
+        targets.data().iter().all(|v| (0.0..=1.0).contains(v)),
+        "targets must be in [0, 1]"
+    );
+    let targets = targets.detach();
+    let one = Tensor::new(ndarray::arr0(1.0).into_dyn(), false);
+    // Avoid log(sigmoid(x)) and subtracting nearly equal large values.
+    logits
+        .scale(-1.0)
+        .softplus()
+        .mul(&targets)
+        .add(&logits.softplus().mul(&one.sub(&targets)))
+        .mean()
+}
+
+/// Mean negative log likelihood for a [batch, classes] matrix of finite logits.
+/// Supply exactly one zero-based class index per row. No softmax is needed.
+pub fn cross_entropy_loss(logits: &Tensor, labels: &[usize]) -> Tensor {
+    let shape = logits.shape();
+    assert!(
+        shape.len() == 2 && shape[0] > 0 && shape[1] > 0,
+        "cross_entropy_loss requires a nonempty logits matrix"
+    );
+    assert!(
+        logits.data().iter().all(|v| v.is_finite()),
+        "logits must be finite"
+    );
+    logits.log_softmax(1).gather_rows(labels).mean().scale(-1.0)
+}
+
+/// Mean Huber loss: quadratic near zero, linear beyond delta.
+/// Targets broadcast and do not receive gradients. Delta must be positive.
+pub fn huber_loss(predictions: &Tensor, targets: &Tensor, delta: f32) -> Tensor {
+    assert!(
+        delta.is_finite() && delta > 0.0,
+        "Huber delta must be finite and positive"
+    );
+    predictions
+        .sub(&targets.detach())
+        .unary_with_grad(
+            |x| {
+                if x.abs() <= delta {
+                    0.5 * x * x
+                } else {
+                    delta * (x.abs() - 0.5 * delta)
+                }
+            },
+            |x, _| x.clamp(-delta, delta),
+        )
+        .mean()
+}
+
 /// Mean absolute error, with zero subgradient for exact matches.
 ///
 /// Like MSE, the operation broadcasts targets and does not differentiate them.

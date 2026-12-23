@@ -6,6 +6,73 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn gradcheck_index_select_with_repeated_indices() {
+    let a = t((2, 2), vec![1.0, 2.0, 3.0, 4.0]);
+    let selected = a.index_select(0, &[1, 0, 1]);
+    assert_eq!(
+        selected.data(),
+        ndarray::array![[3.0, 4.0], [1.0, 2.0], [3.0, 4.0]].into_dyn()
+    );
+    selected.backward();
+    assert_eq!(
+        a.grad().unwrap(),
+        ndarray::array![[1.0, 1.0], [2.0, 2.0]].into_dyn()
+    );
+    assert_grad_check("index_select", &[a], |x| x[0].index_select(1, &[1, 0, 1]));
+}
+
+#[test]
+fn gradcheck_explicit_broadcast() {
+    let a = t((1, 2), vec![1.0, 2.0]);
+    assert_eq!(
+        a.broadcast_to(&[3, 2]).data(),
+        ndarray::array![[1.0, 2.0], [1.0, 2.0], [1.0, 2.0]].into_dyn()
+    );
+    assert_grad_check("broadcast_to", &[a], |x| x[0].broadcast_to(&[3, 2]));
+}
+
+#[test]
+fn gradcheck_gather_rows() {
+    let a = t((2, 3), vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
+    let selected = a.gather_rows(&[2, 0]);
+    assert_eq!(selected.data(), ndarray::array![3.0, 4.0].into_dyn());
+    assert_grad_check("gather_rows", &[a], |x| x[0].gather_rows(&[2, 0]));
+}
+
+#[test]
+#[should_panic(expected = "column index out of range")]
+fn gather_rows_rejects_invalid_column() {
+    t((1, 2), vec![1.0, 2.0]).gather_rows(&[2]);
+}
+
+#[test]
+fn gradcheck_leaky_relu() {
+    let x = t((2, 2), vec![-2.0, -0.25, 0.5, 2.0]);
+    assert_grad_check("leaky_relu", &[x], |x| x[0].leaky_relu(0.1));
+}
+
+#[test]
+fn gradcheck_sqrt() {
+    let x = t((2, 2), vec![0.25, 1.0, 2.0, 4.0]);
+    assert_grad_check("sqrt", &[x], |x| x[0].sqrt());
+}
+
+#[test]
+fn gradcheck_softplus() {
+    let x = t((2, 2), vec![-2.0, -0.25, 0.5, 2.0]);
+    assert_grad_check("softplus", &[x], |x| x[0].softplus());
+}
+
+#[test]
+fn softplus_is_finite_at_large_logits() {
+    let x = t((1, 2), vec![-1000.0, 1000.0]);
+    let out = x.softplus();
+    assert_eq!(out.data(), ndarray::array![[0.0, 1000.0]].into_dyn());
+    out.backward();
+    assert_eq!(x.grad().unwrap(), ndarray::array![[0.0, 1.0]].into_dyn());
+}
+
+#[test]
 fn gradcheck_restores_input_after_objective_panics() {
     let a = t((1, 1), vec![1.0]);
     let alias = a.clone();

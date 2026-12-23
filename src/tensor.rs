@@ -141,7 +141,7 @@ impl Tensor {
 
     /// Construct an element-wise op from its value and local derivative.
     /// The derivative receives both the original input and the computed output.
-    fn unary_with_grad(
+    pub(crate) fn unary_with_grad(
         &self,
         forward: impl Fn(f32) -> f32,
         derivative: impl Fn(f32, f32) -> f32,
@@ -181,6 +181,11 @@ impl Tensor {
         self.unary_with_grad(f32::ln, |x, _| x.recip())
     }
 
+    /// Element-wise square root. The derivative is finite for positive inputs.
+    pub fn sqrt(&self) -> Tensor {
+        self.unary_with_grad(f32::sqrt, |_, y| 0.5 / y)
+    }
+
     /// Element-wise square, with a single parent in the computation graph.
     pub fn square(&self) -> Tensor {
         self.unary_with_grad(|x| x * x, |x, _| 2.0 * x)
@@ -197,6 +202,41 @@ impl Tensor {
             |x| if x > 0.0 { x } else { 0.0 },
             |x, _| if x > 0.0 { 1.0 } else { 0.0 },
         )
+    }
+
+    /// Leaky ReLU with finite, nonnegative negative-side slope.
+    /// At zero, the derivative uses the negative-side slope.
+    pub fn leaky_relu(&self, slope: f32) -> Tensor {
+        assert!(
+            slope.is_finite() && slope >= 0.0,
+            "invalid leaky ReLU slope"
+        );
+        self.unary_with_grad(
+            |x| if x > 0.0 { x } else { slope * x },
+            |x, _| if x > 0.0 { 1.0 } else { slope },
+        )
+    }
+
+    /// Broadcast to the given compatible shape. Backward sums expanded axes.
+    pub fn broadcast_to(&self, shape: &[usize]) -> Tensor {
+        let data = self.data();
+        let original_shape = data.shape().to_vec();
+        let result = data
+            .broadcast(ndarray::IxDyn(shape))
+            .expect("incompatible broadcast shape")
+            .to_owned();
+        let mut node = Node::new(result, self.requires_grad());
+        if node.requires_grad {
+            let parent = self.clone();
+            node.backward_fn = Some(Box::new(move |grad| {
+                let g = crate::autograd::reduce_grad_to_shape(grad.clone(), &original_shape);
+                parent.node.borrow_mut().add_grad(g);
+            }));
+            node.parents = vec![self.clone()];
+        }
+        Tensor {
+            node: Rc::new(RefCell::new(node)),
+        }
     }
 
     /// Reshape values in logical row-major order without detaching gradients.
@@ -234,6 +274,79 @@ impl Tensor {
                     .node
                     .borrow_mut()
                     .add_grad(grad.clone().reversed_axes());
+            }));
+            node.parents = vec![self.clone()];
+        }
+        Tensor {
+            node: Rc::new(RefCell::new(node)),
+        }
+    }
+
+    /// Select indices along an axis, preserving their order and duplicates.
+    /// Backward adds contributions from repeated indices.
+    pub fn index_select(&self, axis: usize, indices: &[usize]) -> Tensor {
+        let data = self.data();
+        assert!(axis < data.ndim(), "index_select axis out of bounds");
+        assert!(
+            indices.iter().all(|&i| i < data.shape()[axis]),
+            "index out of range"
+        );
+        let axis = ndarray::Axis(axis);
+        let shape = data.raw_dim();
+        let result = data.select(axis, indices);
+        let mut node = Node::new(result, self.requires_grad());
+        if node.requires_grad {
+            let parent = self.clone();
+            let indices = indices.to_vec();
+            node.backward_fn = Some(Box::new(move |grad| {
+                let mut scattered = ArrayD::zeros(shape.clone());
+                for (out_index, &in_index) in indices.iter().enumerate() {
+                    let mut destination = scattered.index_axis_mut(axis, in_index);
+                    destination += &grad.index_axis(axis, out_index);
+                }
+                parent.node.borrow_mut().add_grad(scattered);
+            }));
+            node.parents = vec![self.clone()];
+        }
+        Tensor {
+            node: Rc::new(RefCell::new(node)),
+        }
+    }
+
+    /// Select one column per row of a matrix, returning a vector.
+    /// Backward scatters gradients into the selected columns.
+    pub fn gather_rows(&self, columns: &[usize]) -> Tensor {
+        let data = self
+            .data()
+            .into_dimensionality::<ndarray::Ix2>()
+            .expect("gather_rows requires a matrix");
+        assert_eq!(
+            columns.len(),
+            data.nrows(),
+            "one column index required per row"
+        );
+        assert!(
+            columns.iter().all(|&col| col < data.ncols()),
+            "column index out of range"
+        );
+        let result = ndarray::Array1::from_iter(
+            columns
+                .iter()
+                .enumerate()
+                .map(|(row, &col)| data[[row, col]]),
+        )
+        .into_dyn();
+        let mut node = Node::new(result, self.requires_grad());
+        if node.requires_grad {
+            let parent = self.clone();
+            let shape = data.dim();
+            let columns = columns.to_vec();
+            node.backward_fn = Some(Box::new(move |grad| {
+                let mut scattered = ndarray::Array2::zeros(shape);
+                for (row, &col) in columns.iter().enumerate() {
+                    scattered[[row, col]] = grad[[row]];
+                }
+                parent.node.borrow_mut().add_grad(scattered.into_dyn());
             }));
             node.parents = vec![self.clone()];
         }
@@ -431,6 +544,21 @@ impl Tensor {
         Tensor {
             node: Rc::new(RefCell::new(result_node)),
         }
+    }
+
+    /// Numerically stable softplus, log(1 + exp(x)).
+    pub fn softplus(&self) -> Tensor {
+        self.unary_with_grad(
+            |x| x.max(0.0) + (-x.abs()).exp().ln_1p(),
+            |x, _| {
+                let e = (-x.abs()).exp();
+                if x >= 0.0 {
+                    1.0 / (1.0 + e)
+                } else {
+                    e / (1.0 + e)
+                }
+            },
+        )
     }
 
     /// Sigmoid activation `1 / (1 + e^-x)`.

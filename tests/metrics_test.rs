@@ -1,0 +1,25 @@
+use ndarray::array;
+use nexus_ml::metrics::{classification_accuracy, predict_classes};
+use nexus_ml::Tensor;
+
+#[test]
+fn accuracy_uses_logits_and_breaks_ties_by_first_class() {
+    let logits = Tensor::new(array![[2.0, 2.0, -1.0], [-1.0, -2.0, 3.0]].into_dyn(), true);
+    assert_eq!(predict_classes(&logits), vec![0, 2]);
+    assert_eq!(classification_accuracy(&logits, &[0, 1]), 0.5);
+    assert!(logits.grad().is_none());
+}
+
+#[test]
+#[should_panic(expected = "class index out of range")]
+fn accuracy_rejects_invalid_class() {
+    let logits = Tensor::new(array![[1.0, 2.0]].into_dyn(), false);
+    classification_accuracy(&logits, &[2]);
+}
+
+#[test]
+#[should_panic(expected = "logits must be finite")]
+fn prediction_rejects_nan() {
+    let logits = Tensor::new(array![[f32::NAN, 2.0]].into_dyn(), false);
+    predict_classes(&logits);
+}
