@@ -6,6 +6,12 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn gradcheck_leaky_relu() {
+    let x = t((2, 2), vec![-2.0, -0.25, 0.5, 2.0]);
+    assert_grad_check("leaky_relu", &[x], |x| x[0].leaky_relu(0.1));
+}
+
+#[test]
 fn gradcheck_sqrt() {
     let x = t((2, 2), vec![0.25, 1.0, 2.0, 4.0]);
     assert_grad_check("sqrt", &[x], |x| x[0].sqrt());

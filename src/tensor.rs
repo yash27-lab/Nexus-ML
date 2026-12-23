@@ -204,6 +204,19 @@ impl Tensor {
         )
     }
 
+    /// Leaky ReLU with finite, nonnegative negative-side slope.
+    /// At zero, the derivative uses the negative-side slope.
+    pub fn leaky_relu(&self, slope: f32) -> Tensor {
+        assert!(
+            slope.is_finite() && slope >= 0.0,
+            "invalid leaky ReLU slope"
+        );
+        self.unary_with_grad(
+            |x| if x > 0.0 { x } else { slope * x },
+            |x, _| if x > 0.0 { 1.0 } else { slope },
+        )
+    }
+
     /// Reshape values in logical row-major order without detaching gradients.
     ///
     /// Panics if the requested shape has a different element count.
