@@ -6,6 +6,18 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn empty_index_selection() {
+    let x = t((2, 2), vec![1.0, 2.0, 3.0, 4.0]);
+    let y = x.index_select(0, &[]);
+    assert_eq!(y.shape(), vec![0, 2]);
+    y.backward();
+    assert_eq!(
+        x.grad().unwrap(),
+        ndarray::array![[0.0, 0.0], [0.0, 0.0]].into_dyn()
+    );
+}
+
+#[test]
 fn scalar_singleton_roundtrip() {
     let x = Tensor::new(ndarray::arr0(2.0).into_dyn(), true);
     let y = x.unsqueeze(0).squeeze_axis(0);
