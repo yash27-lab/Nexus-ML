@@ -295,6 +295,14 @@ impl Tensor {
         )
     }
 
+    /// Insert a singleton dimension at the given axis.
+    pub fn unsqueeze(&self, axis: usize) -> Tensor {
+        let mut shape = self.shape();
+        assert!(axis <= shape.len(), "unsqueeze axis out of bounds");
+        shape.insert(axis, 1);
+        self.reshape(&shape)
+    }
+
     /// Reshape values in logical row-major order without detaching gradients.
     ///
     /// Panics if the requested shape has a different element count.
