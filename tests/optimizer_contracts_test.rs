@@ -3,6 +3,17 @@ use nexus_ml::optim::{AdamW, Optimizer, SGD};
 use nexus_ml::Tensor;
 
 #[test]
+fn zero_clip_limit() {
+    let x = parameter(1.0);
+    x.scale(5.0).backward();
+    assert_eq!(
+        nexus_ml::optim::clip_grad_norm(std::slice::from_ref(&x), 0.0),
+        5.0
+    );
+    assert_eq!(x.grad().unwrap()[[0]], 0.0);
+}
+
+#[test]
 fn sgd_rate_schedule_controls_following_steps() {
     let x = parameter(2.0);
     let mut opt = SGD::new(vec![x.clone()], 0.1);
