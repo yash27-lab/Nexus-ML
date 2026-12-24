@@ -6,6 +6,12 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn gradcheck_log1p() {
+    let x = t((2, 2), vec![-0.5, 0.0001, 0.5, 2.0]);
+    assert_grad_check("log1p", &[x], |x| x[0].log1p());
+}
+
+#[test]
 fn gradcheck_reciprocal() {
     let x = t((2, 2), vec![-2.0, 0.5, 1.5, 3.0]);
     assert_grad_check("reciprocal", &[x], |x| x[0].reciprocal());

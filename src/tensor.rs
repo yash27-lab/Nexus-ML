@@ -186,6 +186,11 @@ impl Tensor {
         self.unary_with_grad(f32::recip, |_, y| -y * y)
     }
 
+    /// Compute ln(1 + x) accurately near zero.
+    pub fn log1p(&self) -> Tensor {
+        self.unary_with_grad(f32::ln_1p, |x, _| (1.0 + x).recip())
+    }
+
     /// Element-wise square root. The derivative is finite for positive inputs.
     pub fn sqrt(&self) -> Tensor {
         self.unary_with_grad(f32::sqrt, |_, y| 0.5 / y)
