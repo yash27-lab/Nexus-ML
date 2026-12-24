@@ -211,6 +211,20 @@ impl Tensor {
         self.unary_with_grad(f32::atan, |x, _| (1.0 + x * x).recip())
     }
 
+    /// Raise each element to a constant power; use positive inputs for fractional powers.
+    pub fn powf(&self, power: f32) -> Tensor {
+        self.unary_with_grad(
+            |x| x.powf(power),
+            |x, _| {
+                if power == 0.0 {
+                    0.0
+                } else {
+                    power * x.powf(power - 1.0)
+                }
+            },
+        )
+    }
+
     /// Element-wise square root. The derivative is finite for positive inputs.
     pub fn sqrt(&self) -> Tensor {
         self.unary_with_grad(f32::sqrt, |_, y| 0.5 / y)
