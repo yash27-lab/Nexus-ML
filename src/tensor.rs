@@ -201,6 +201,11 @@ impl Tensor {
         self.unary_with_grad(f32::sin, |x, _| x.cos())
     }
 
+    /// Element-wise cosine in radians.
+    pub fn cos(&self) -> Tensor {
+        self.unary_with_grad(f32::cos, |x, _| -x.sin())
+    }
+
     /// Element-wise square root. The derivative is finite for positive inputs.
     pub fn sqrt(&self) -> Tensor {
         self.unary_with_grad(f32::sqrt, |_, y| 0.5 / y)
