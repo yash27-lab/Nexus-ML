@@ -3,6 +3,24 @@ use nexus_ml::loss::{l1_loss, mse_loss};
 use nexus_ml::Tensor;
 
 #[test]
+fn binary_soft_target_gradient() {
+    let x = Tensor::new(array![0.0].into_dyn(), true);
+    let target = Tensor::new(array![0.25].into_dyn(), true);
+    nexus_ml::loss::binary_cross_entropy_with_logits(&x, &target).backward();
+    assert_eq!(x.grad().unwrap()[[0]], 0.25);
+    assert!(target.grad().is_none());
+}
+
+#[test]
+fn cross_entropy_scaled_gradient() {
+    let x = Tensor::new(array![[0.0, 0.0]].into_dyn(), true);
+    nexus_ml::loss::cross_entropy_loss(&x, &[1])
+        .scale(3.0)
+        .backward();
+    assert_eq!(x.grad().unwrap(), array![[1.5, -1.5]].into_dyn());
+}
+
+#[test]
 fn huber_loss_caps_outlier_gradient() {
     let p = Tensor::new(array![-4.0, 0.5, 4.0].into_dyn(), true);
     let t = Tensor::new(ndarray::arr0(0.0).into_dyn(), false);

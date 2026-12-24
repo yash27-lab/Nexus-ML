@@ -181,6 +181,50 @@ impl Tensor {
         self.unary_with_grad(f32::ln, |x, _| x.recip())
     }
 
+    /// Element-wise reciprocal for nonzero values.
+    pub fn reciprocal(&self) -> Tensor {
+        self.unary_with_grad(f32::recip, |_, y| -y * y)
+    }
+
+    /// Compute ln(1 + x) accurately near zero.
+    pub fn log1p(&self) -> Tensor {
+        self.unary_with_grad(f32::ln_1p, |x, _| (1.0 + x).recip())
+    }
+
+    /// Compute exp(x) - 1 accurately near zero.
+    pub fn expm1(&self) -> Tensor {
+        self.unary_with_grad(f32::exp_m1, |x, _| x.exp())
+    }
+
+    /// Element-wise sine in radians.
+    pub fn sin(&self) -> Tensor {
+        self.unary_with_grad(f32::sin, |x, _| x.cos())
+    }
+
+    /// Element-wise cosine in radians.
+    pub fn cos(&self) -> Tensor {
+        self.unary_with_grad(f32::cos, |x, _| -x.sin())
+    }
+
+    /// Element-wise inverse tangent in radians.
+    pub fn atan(&self) -> Tensor {
+        self.unary_with_grad(f32::atan, |x, _| (1.0 + x * x).recip())
+    }
+
+    /// Raise each element to a constant power; use positive inputs for fractional powers.
+    pub fn powf(&self, power: f32) -> Tensor {
+        self.unary_with_grad(
+            |x| x.powf(power),
+            |x, _| {
+                if power == 0.0 {
+                    0.0
+                } else {
+                    power * x.powf(power - 1.0)
+                }
+            },
+        )
+    }
+
     /// Element-wise square root. The derivative is finite for positive inputs.
     pub fn sqrt(&self) -> Tensor {
         self.unary_with_grad(f32::sqrt, |_, y| 0.5 / y)
@@ -237,6 +281,38 @@ impl Tensor {
         Tensor {
             node: Rc::new(RefCell::new(node)),
         }
+    }
+
+    /// Limit values to a finite interval; use zero derivative at the boundaries.
+    pub fn clamp(&self, min: f32, max: f32) -> Tensor {
+        assert!(
+            min.is_finite() && max.is_finite() && min <= max,
+            "invalid clamp bounds"
+        );
+        self.unary_with_grad(
+            |x| x.clamp(min, max),
+            |x, _| if x > min && x < max { 1.0 } else { 0.0 },
+        )
+    }
+
+    /// Insert a singleton dimension at the given axis.
+    pub fn unsqueeze(&self, axis: usize) -> Tensor {
+        let mut shape = self.shape();
+        assert!(axis <= shape.len(), "unsqueeze axis out of bounds");
+        shape.insert(axis, 1);
+        self.reshape(&shape)
+    }
+
+    /// Remove a singleton axis without detaching gradients.
+    pub fn squeeze_axis(&self, axis: usize) -> Tensor {
+        let mut shape = self.shape();
+        assert_eq!(
+            shape.get(axis),
+            Some(&1),
+            "squeeze requires a singleton axis"
+        );
+        shape.remove(axis);
+        self.reshape(&shape)
     }
 
     /// Reshape values in logical row-major order without detaching gradients.

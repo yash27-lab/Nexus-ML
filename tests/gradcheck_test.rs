@@ -6,6 +6,131 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn rank_three_broadcast_gradient() {
+    let x = t((1, 2), vec![1.0, 2.0]);
+    let y = x.broadcast_to(&[2, 3, 2]);
+    y.backward_with_grad(ndarray::ArrayD::from_elem(vec![2, 3, 2], 2.0));
+    assert_eq!(x.grad().unwrap(), ndarray::array![[12.0, 12.0]].into_dyn());
+}
+
+#[test]
+fn empty_index_selection() {
+    let x = t((2, 2), vec![1.0, 2.0, 3.0, 4.0]);
+    let y = x.index_select(0, &[]);
+    assert_eq!(y.shape(), vec![0, 2]);
+    y.backward();
+    assert_eq!(
+        x.grad().unwrap(),
+        ndarray::array![[0.0, 0.0], [0.0, 0.0]].into_dyn()
+    );
+}
+
+#[test]
+fn scalar_singleton_roundtrip() {
+    let x = Tensor::new(ndarray::arr0(2.0).into_dyn(), true);
+    let y = x.unsqueeze(0).squeeze_axis(0);
+    assert_eq!(y.shape(), Vec::<usize>::new());
+    y.backward();
+    assert_eq!(x.grad().unwrap()[[]], 1.0);
+}
+
+#[test]
+fn clamp_weighted_gradient() {
+    let x = t((1, 5), vec![-2.0, -1.0, 0.0, 1.0, 2.0]);
+    x.clamp(-1.0, 1.0)
+        .backward_with_grad(ndarray::array![[2.0, 3.0, 4.0, 5.0, 6.0]].into_dyn());
+    assert_eq!(
+        x.grad().unwrap(),
+        ndarray::array![[0.0, 0.0, 4.0, 0.0, 0.0]].into_dyn()
+    );
+}
+
+#[test]
+fn expm1_tiny_value() {
+    let x = t((1, 1), vec![-1e-9]);
+    assert!(x.expm1().data()[[0, 0]] < 0.0);
+    x.expm1().backward();
+    assert_eq!(x.grad().unwrap()[[0, 0]], 1.0);
+}
+
+#[test]
+fn log1p_tiny_value() {
+    let x = t((1, 1), vec![1e-9]);
+    assert!(x.log1p().data()[[0, 0]] > 0.0);
+    x.log1p().backward();
+    assert_eq!(x.grad().unwrap()[[0, 0]], 1.0);
+}
+
+#[test]
+fn zero_power_gradient() {
+    let x = t((1, 2), vec![0.0, 2.0]);
+    x.powf(0.0).backward();
+    assert_eq!(x.grad().unwrap(), ndarray::array![[0.0, 0.0]].into_dyn());
+}
+
+#[test]
+fn gradcheck_squeeze_axis() {
+    let x = t((1, 2), vec![1.0, 2.0]);
+    assert_eq!(x.squeeze_axis(0).shape(), vec![2]);
+    assert_grad_check("squeeze", &[x], |x| x[0].squeeze_axis(0));
+}
+
+#[test]
+fn gradcheck_unsqueeze() {
+    let x = t((2, 2), vec![1.0, 2.0, 3.0, 4.0]);
+    assert_eq!(x.unsqueeze(1).shape(), vec![2, 1, 2]);
+    assert_grad_check("unsqueeze", &[x], |x| x[0].unsqueeze(1));
+}
+
+#[test]
+fn gradcheck_clamp() {
+    let x = t((2, 2), vec![-2.0, -0.5, 0.5, 2.0]);
+    assert_grad_check("clamp", &[x], |x| x[0].clamp(-1.0, 1.0));
+}
+
+#[test]
+fn gradcheck_powf() {
+    let x = t((2, 2), vec![0.25, 0.5, 1.5, 2.0]);
+    assert_grad_check("powf", &[x], |x| x[0].powf(1.5));
+}
+
+#[test]
+fn gradcheck_atan() {
+    let x = t((2, 2), vec![-2.0, 0.2, 0.5, 2.0]);
+    assert_grad_check("atan", &[x], |x| x[0].atan());
+}
+
+#[test]
+fn gradcheck_cos() {
+    let x = t((2, 2), vec![-1.0, 0.2, 0.5, 2.0]);
+    assert_grad_check("cos", &[x], |x| x[0].cos());
+}
+
+#[test]
+fn gradcheck_sin() {
+    let x = t((2, 2), vec![-1.0, 0.2, 0.5, 2.0]);
+    assert_grad_check("sin", &[x], |x| x[0].sin());
+}
+
+#[test]
+fn gradcheck_expm1() {
+    let x = t((2, 2), vec![-1.0, 0.0001, 0.5, 1.0]);
+    assert_grad_check("expm1", &[x], |x| x[0].expm1());
+}
+
+#[test]
+fn gradcheck_log1p() {
+    let x = t((2, 2), vec![-0.5, 0.0001, 0.5, 2.0]);
+    assert_grad_check("log1p", &[x], |x| x[0].log1p());
+}
+
+#[test]
+fn gradcheck_reciprocal() {
+    let x = t((2, 2), vec![-2.0, 0.5, 1.5, 3.0]);
+    assert_grad_check("reciprocal", &[x], |x| x[0].reciprocal());
+}
+
+#[test]
 fn gradcheck_index_select_with_repeated_indices() {
     let a = t((2, 2), vec![1.0, 2.0, 3.0, 4.0]);
     let selected = a.index_select(0, &[1, 0, 1]);
