@@ -6,6 +6,17 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn clamp_weighted_gradient() {
+    let x = t((1, 5), vec![-2.0, -1.0, 0.0, 1.0, 2.0]);
+    x.clamp(-1.0, 1.0)
+        .backward_with_grad(ndarray::array![[2.0, 3.0, 4.0, 5.0, 6.0]].into_dyn());
+    assert_eq!(
+        x.grad().unwrap(),
+        ndarray::array![[0.0, 0.0, 4.0, 0.0, 0.0]].into_dyn()
+    );
+}
+
+#[test]
 fn expm1_tiny_value() {
     let x = t((1, 1), vec![-1e-9]);
     assert!(x.expm1().data()[[0, 0]] < 0.0);
