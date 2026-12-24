@@ -1,6 +1,17 @@
 use ndarray::array;
 use nexus_ml::io::{load_model, save_model};
 use nexus_ml::Tensor;
+
+#[test]
+fn empty_checkpoint_roundtrip() {
+    let f = Fixture::new();
+    let data = ndarray::ArrayD::zeros(vec![0, 3]);
+    let mut state = HashMap::new();
+    state.insert("empty".into(), Tensor::new(data.clone(), true));
+    save_model(state, f.path()).unwrap();
+    assert_eq!(load_model(f.path()).unwrap()["empty"].data(), data);
+}
+
 use std::collections::HashMap;
 
 #[test]
