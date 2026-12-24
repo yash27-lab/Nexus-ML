@@ -6,6 +6,13 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn zero_power_gradient() {
+    let x = t((1, 2), vec![0.0, 2.0]);
+    x.powf(0.0).backward();
+    assert_eq!(x.grad().unwrap(), ndarray::array![[0.0, 0.0]].into_dyn());
+}
+
+#[test]
 fn gradcheck_squeeze_axis() {
     let x = t((1, 2), vec![1.0, 2.0]);
     assert_eq!(x.squeeze_axis(0).shape(), vec![2]);
