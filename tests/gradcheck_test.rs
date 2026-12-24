@@ -6,6 +6,12 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn gradcheck_atan() {
+    let x = t((2, 2), vec![-2.0, 0.2, 0.5, 2.0]);
+    assert_grad_check("atan", &[x], |x| x[0].atan());
+}
+
+#[test]
 fn gradcheck_cos() {
     let x = t((2, 2), vec![-1.0, 0.2, 0.5, 2.0]);
     assert_grad_check("cos", &[x], |x| x[0].cos());
