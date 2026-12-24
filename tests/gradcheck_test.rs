@@ -6,6 +6,15 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn scalar_singleton_roundtrip() {
+    let x = Tensor::new(ndarray::arr0(2.0).into_dyn(), true);
+    let y = x.unsqueeze(0).squeeze_axis(0);
+    assert_eq!(y.shape(), Vec::<usize>::new());
+    y.backward();
+    assert_eq!(x.grad().unwrap()[[]], 1.0);
+}
+
+#[test]
 fn clamp_weighted_gradient() {
     let x = t((1, 5), vec![-2.0, -1.0, 0.0, 1.0, 2.0]);
     x.clamp(-1.0, 1.0)
