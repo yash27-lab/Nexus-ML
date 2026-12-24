@@ -6,6 +6,12 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn gradcheck_reciprocal() {
+    let x = t((2, 2), vec![-2.0, 0.5, 1.5, 3.0]);
+    assert_grad_check("reciprocal", &[x], |x| x[0].reciprocal());
+}
+
+#[test]
 fn gradcheck_index_select_with_repeated_indices() {
     let a = t((2, 2), vec![1.0, 2.0, 3.0, 4.0]);
     let selected = a.index_select(0, &[1, 0, 1]);

@@ -181,6 +181,11 @@ impl Tensor {
         self.unary_with_grad(f32::ln, |x, _| x.recip())
     }
 
+    /// Element-wise reciprocal for nonzero values.
+    pub fn reciprocal(&self) -> Tensor {
+        self.unary_with_grad(f32::recip, |_, y| -y * y)
+    }
+
     /// Element-wise square root. The derivative is finite for positive inputs.
     pub fn sqrt(&self) -> Tensor {
         self.unary_with_grad(f32::sqrt, |_, y| 0.5 / y)
