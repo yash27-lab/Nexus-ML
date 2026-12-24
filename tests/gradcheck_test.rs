@@ -6,6 +6,14 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn rank_three_broadcast_gradient() {
+    let x = t((1, 2), vec![1.0, 2.0]);
+    let y = x.broadcast_to(&[2, 3, 2]);
+    y.backward_with_grad(ndarray::ArrayD::from_elem(vec![2, 3, 2], 2.0));
+    assert_eq!(x.grad().unwrap(), ndarray::array![[12.0, 12.0]].into_dyn());
+}
+
+#[test]
 fn empty_index_selection() {
     let x = t((2, 2), vec![1.0, 2.0, 3.0, 4.0]);
     let y = x.index_select(0, &[]);
