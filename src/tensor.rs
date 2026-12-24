@@ -303,6 +303,18 @@ impl Tensor {
         self.reshape(&shape)
     }
 
+    /// Remove a singleton axis without detaching gradients.
+    pub fn squeeze_axis(&self, axis: usize) -> Tensor {
+        let mut shape = self.shape();
+        assert_eq!(
+            shape.get(axis),
+            Some(&1),
+            "squeeze requires a singleton axis"
+        );
+        shape.remove(axis);
+        self.reshape(&shape)
+    }
+
     /// Reshape values in logical row-major order without detaching gradients.
     ///
     /// Panics if the requested shape has a different element count.

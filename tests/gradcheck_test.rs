@@ -6,6 +6,13 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn gradcheck_squeeze_axis() {
+    let x = t((1, 2), vec![1.0, 2.0]);
+    assert_eq!(x.squeeze_axis(0).shape(), vec![2]);
+    assert_grad_check("squeeze", &[x], |x| x[0].squeeze_axis(0));
+}
+
+#[test]
 fn gradcheck_unsqueeze() {
     let x = t((2, 2), vec![1.0, 2.0, 3.0, 4.0]);
     assert_eq!(x.unsqueeze(1).shape(), vec![2, 1, 2]);
