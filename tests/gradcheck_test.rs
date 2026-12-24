@@ -6,6 +6,12 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn gradcheck_expm1() {
+    let x = t((2, 2), vec![-1.0, 0.0001, 0.5, 1.0]);
+    assert_grad_check("expm1", &[x], |x| x[0].expm1());
+}
+
+#[test]
 fn gradcheck_log1p() {
     let x = t((2, 2), vec![-0.5, 0.0001, 0.5, 2.0]);
     assert_grad_check("log1p", &[x], |x| x[0].log1p());
