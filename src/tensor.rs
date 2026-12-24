@@ -283,6 +283,18 @@ impl Tensor {
         }
     }
 
+    /// Limit values to a finite interval; use zero derivative at the boundaries.
+    pub fn clamp(&self, min: f32, max: f32) -> Tensor {
+        assert!(
+            min.is_finite() && max.is_finite() && min <= max,
+            "invalid clamp bounds"
+        );
+        self.unary_with_grad(
+            |x| x.clamp(min, max),
+            |x, _| if x > min && x < max { 1.0 } else { 0.0 },
+        )
+    }
+
     /// Reshape values in logical row-major order without detaching gradients.
     ///
     /// Panics if the requested shape has a different element count.
