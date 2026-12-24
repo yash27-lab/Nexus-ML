@@ -6,6 +6,14 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn expm1_tiny_value() {
+    let x = t((1, 1), vec![-1e-9]);
+    assert!(x.expm1().data()[[0, 0]] < 0.0);
+    x.expm1().backward();
+    assert_eq!(x.grad().unwrap()[[0, 0]], 1.0);
+}
+
+#[test]
 fn log1p_tiny_value() {
     let x = t((1, 1), vec![1e-9]);
     assert!(x.log1p().data()[[0, 0]] > 0.0);
