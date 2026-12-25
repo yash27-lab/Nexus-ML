@@ -3,6 +3,15 @@ use nexus_ml::metrics::{classification_accuracy, predict_classes};
 use nexus_ml::Tensor;
 
 #[test]
+fn confusion_matrix_empty_batch() {
+    let x = Tensor::new(ndarray::ArrayD::zeros(vec![0, 3]), false);
+    assert_eq!(
+        nexus_ml::metrics::confusion_matrix(&x, &[]),
+        ndarray::Array2::<usize>::zeros((3, 3))
+    );
+}
+
+#[test]
 fn top_k_full_class_count_is_perfect() {
     let x = Tensor::new(array![[1.0, 2.0, 3.0], [3.0, 2.0, 1.0]].into_dyn(), false);
     assert_eq!(nexus_ml::metrics::top_k_accuracy(&x, &[0, 2], 3), 1.0);
