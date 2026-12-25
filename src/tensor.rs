@@ -315,6 +315,11 @@ impl Tensor {
         self.reshape(&shape)
     }
 
+    /// Flatten all dimensions in logical row-major order, preserving gradients.
+    pub fn flatten(&self) -> Tensor {
+        self.reshape(&[self.numel()])
+    }
+
     /// Reshape values in logical row-major order without detaching gradients.
     ///
     /// Panics if the requested shape has a different element count.

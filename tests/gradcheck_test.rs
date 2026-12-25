@@ -6,6 +6,13 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn gradcheck_flatten() {
+    let x = t((2, 2), vec![1.0, 2.0, 3.0, 4.0]);
+    assert_eq!(x.flatten().shape(), vec![4]);
+    assert_grad_check("flatten", &[x], |x| x[0].flatten());
+}
+
+#[test]
 fn rank_three_broadcast_gradient() {
     let x = t((1, 2), vec![1.0, 2.0]);
     let y = x.broadcast_to(&[2, 3, 2]);
