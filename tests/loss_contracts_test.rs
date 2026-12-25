@@ -3,6 +3,15 @@ use nexus_ml::loss::{l1_loss, mse_loss};
 use nexus_ml::Tensor;
 
 #[test]
+fn single_class_cross_entropy_is_zero() {
+    let x = Tensor::new(array![[8.0], [-9.0]].into_dyn(), true);
+    let loss = nexus_ml::loss::cross_entropy_loss(&x, &[0, 0]);
+    assert_eq!(loss.data()[[0]], 0.0);
+    loss.backward();
+    assert_eq!(x.grad().unwrap(), array![[0.0], [0.0]].into_dyn());
+}
+
+#[test]
 fn binary_soft_target_gradient() {
     let x = Tensor::new(array![0.0].into_dyn(), true);
     let target = Tensor::new(array![0.25].into_dyn(), true);
