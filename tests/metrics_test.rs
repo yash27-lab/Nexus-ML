@@ -3,6 +3,15 @@ use nexus_ml::metrics::{classification_accuracy, predict_classes};
 use nexus_ml::Tensor;
 
 #[test]
+fn confusion_matrix_counts_errors_by_actual_class() {
+    let logits = Tensor::new(array![[2.0, 1.0], [1.0, 2.0], [2.0, 1.0]].into_dyn(), false);
+    assert_eq!(
+        nexus_ml::metrics::confusion_matrix(&logits, &[0, 0, 1]),
+        array![[1, 1], [1, 0]]
+    );
+}
+
+#[test]
 fn accuracy_uses_logits_and_breaks_ties_by_first_class() {
     let logits = Tensor::new(array![[2.0, 2.0, -1.0], [-1.0, -2.0, 3.0]].into_dyn(), true);
     assert_eq!(predict_classes(&logits), vec![0, 2]);

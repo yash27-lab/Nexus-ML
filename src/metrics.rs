@@ -1,5 +1,25 @@
 use crate::Tensor;
 
+/// Count actual-class rows and predicted-class columns for each sample.
+pub fn confusion_matrix(logits: &Tensor, labels: &[usize]) -> ndarray::Array2<usize> {
+    let predictions = predict_classes(logits);
+    let classes = logits.shape()[1];
+    assert_eq!(
+        predictions.len(),
+        labels.len(),
+        "one label required per row"
+    );
+    assert!(
+        labels.iter().all(|&label| label < classes),
+        "class index out of range"
+    );
+    let mut matrix = ndarray::Array2::zeros((classes, classes));
+    for (&actual, predicted) in labels.iter().zip(predictions) {
+        matrix[[actual, predicted]] += 1;
+    }
+    matrix
+}
+
 /// Return the largest-logit class for each row, choosing the first class on ties.
 /// Requires finite logits in a matrix with at least one class.
 pub fn predict_classes(logits: &Tensor) -> Vec<usize> {
