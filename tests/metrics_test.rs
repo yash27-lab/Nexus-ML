@@ -3,6 +3,15 @@ use nexus_ml::metrics::{classification_accuracy, predict_classes};
 use nexus_ml::Tensor;
 
 #[test]
+fn binary_accuracy_rejects_mismatched_dimensions() {
+    let x = Tensor::new(array![[1.0, 2.0]].into_dyn(), false);
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        nexus_ml::metrics::binary_accuracy(&x, &array![true, true].into_dyn())
+    }));
+    assert!(result.is_err());
+}
+
+#[test]
 fn confusion_matrix_empty_batch() {
     let x = Tensor::new(ndarray::ArrayD::zeros(vec![0, 3]), false);
     assert_eq!(
