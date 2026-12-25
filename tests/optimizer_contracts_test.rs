@@ -3,6 +3,19 @@ use nexus_ml::optim::{AdamW, Optimizer, SGD};
 use nexus_ml::Tensor;
 
 #[test]
+fn value_clipping_rejects_nonfinite_without_partial_update() {
+    let a = parameter(1.0);
+    let b = parameter(1.0);
+    a.scale(3.0).backward();
+    b.scale(f32::INFINITY).backward();
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        nexus_ml::optim::clip_grad_value(&[a.clone(), b], 1.0)
+    }));
+    assert!(result.is_err());
+    assert_eq!(a.grad().unwrap()[[0]], 3.0);
+}
+
+#[test]
 fn gradient_norm_handles_large_finite_values() {
     let x = parameter(1.0);
     x.scale(f32::MAX).backward();
