@@ -3,6 +3,17 @@ use nexus_ml::io::{load_model, save_model};
 use nexus_ml::Tensor;
 
 #[test]
+fn checkpoint_preserves_float_bits() {
+    let f = Fixture::new();
+    let data = array![-0.0, f32::INFINITY, f32::NEG_INFINITY].into_dyn();
+    let mut state = HashMap::new();
+    state.insert("bits".into(), Tensor::new(data.clone(), true));
+    save_model(state, f.path()).unwrap();
+    let loaded = load_model(f.path()).unwrap()["bits"].data();
+    assert_eq!(loaded.mapv(f32::to_bits), data.mapv(f32::to_bits));
+}
+
+#[test]
 fn empty_checkpoint_roundtrip() {
     let f = Fixture::new();
     let data = ndarray::ArrayD::zeros(vec![0, 3]);

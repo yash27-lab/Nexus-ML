@@ -13,6 +13,29 @@ pub struct Linear {
 }
 
 impl Linear {
+    /// Construct from an [in, out] weight matrix and an optional [1, out] bias.
+    /// Values are copied into new trainable leaf tensors.
+    pub fn from_parameters(
+        weight: ndarray::ArrayD<f32>,
+        bias: Option<ndarray::ArrayD<f32>>,
+    ) -> Self {
+        assert!(
+            weight.ndim() == 2 && weight.shape().iter().all(|&n| n > 0),
+            "invalid linear weight shape"
+        );
+        if let Some(b) = &bias {
+            assert_eq!(
+                b.shape(),
+                &[1, weight.shape()[1]],
+                "invalid linear bias shape"
+            );
+        }
+        Self {
+            weight: Tensor::new(weight, true),
+            bias: bias.map(|b| Tensor::new(b, true)),
+        }
+    }
+
     pub fn new(in_features: usize, out_features: usize, bias: bool) -> Self {
         Self::new_with_rng(in_features, out_features, bias, &mut rand::thread_rng())
     }

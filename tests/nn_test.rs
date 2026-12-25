@@ -3,6 +3,22 @@ use nexus_ml::nn::{Linear, Module as NnModule};
 use nexus_ml::{Module, Tensor};
 
 #[test]
+fn explicit_linear_weights_produce_expected_values() {
+    let model = Linear::from_parameters(
+        ndarray::array![[2.0], [-1.0]].into_dyn(),
+        Some(ndarray::array![[0.5]].into_dyn()),
+    );
+    let x = Tensor::new(ndarray::array![[3.0, 2.0]].into_dyn(), false);
+    let output = model.forward(&x);
+    assert_eq!(output.data()[[0, 0]], 4.5);
+    output.backward();
+    assert_eq!(
+        model.weight.grad().unwrap(),
+        ndarray::array![[3.0], [2.0]].into_dyn()
+    );
+}
+
+#[test]
 fn layer_norm_checks_input_and_affine_gradients() {
     let layer = nexus_ml::nn::LayerNorm::new(3, 1e-3);
     let x = Tensor::new(

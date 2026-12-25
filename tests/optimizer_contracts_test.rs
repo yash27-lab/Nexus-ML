@@ -3,6 +3,66 @@ use nexus_ml::optim::{AdamW, Optimizer, SGD};
 use nexus_ml::Tensor;
 
 #[test]
+fn invalid_decay_does_not_change_optimizer() {
+    let mut opt = AdamW::new(vec![], 0.1);
+    let original = opt.weight_decay();
+    let result =
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| opt.set_weight_decay(-1.0)));
+    assert!(result.is_err());
+    assert_eq!(opt.weight_decay(), original);
+}
+
+#[test]
+fn value_clipping_rejects_nonfinite_without_partial_update() {
+    let a = parameter(1.0);
+    let b = parameter(1.0);
+    a.scale(3.0).backward();
+    b.scale(f32::INFINITY).backward();
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        nexus_ml::optim::clip_grad_value(&[a.clone(), b], 1.0)
+    }));
+    assert!(result.is_err());
+    assert_eq!(a.grad().unwrap()[[0]], 3.0);
+}
+
+#[test]
+fn gradient_norm_handles_large_finite_values() {
+    let x = parameter(1.0);
+    x.scale(f32::MAX).backward();
+    assert_eq!(
+        nexus_ml::optim::grad_norm(std::slice::from_ref(&x)),
+        f64::from(f32::MAX)
+    );
+}
+
+#[test]
+fn adamw_custom_decay_controls_zero_gradient_update() {
+    let x = parameter(2.0);
+    let mut opt = AdamW::new(vec![x.clone()], 0.1);
+    opt.set_weight_decay(0.5);
+    assert_eq!(opt.weight_decay(), 0.5);
+    x.scale(0.0).backward();
+    opt.step();
+    close(x.data()[[0]], 1.9);
+}
+
+#[test]
+fn gradient_value_clipping_preserves_sign() {
+    let x = Tensor::new(array![1.0, 1.0, 1.0].into_dyn(), true);
+    x.backward_with_grad(array![-3.0, 0.5, 4.0].into_dyn());
+    nexus_ml::optim::clip_grad_value(std::slice::from_ref(&x), 2.0);
+    assert_eq!(x.grad().unwrap(), array![-2.0, 0.5, 2.0].into_dyn());
+}
+
+#[test]
+fn gradient_norm_deduplicates_and_skips_missing() {
+    let a = parameter(1.0);
+    let b = parameter(1.0);
+    a.scale(3.0).backward();
+    assert_eq!(nexus_ml::optim::grad_norm(&[a.clone(), a, b]), 3.0);
+}
+
+#[test]
 fn zero_clip_limit() {
     let x = parameter(1.0);
     x.scale(5.0).backward();

@@ -9,6 +9,19 @@ fn unique_parameters(parameters: Vec<Tensor>) -> Vec<Tensor> {
         .collect()
 }
 
+/// Combined L2 norm of unique parameter gradients; missing gradients contribute zero.
+pub fn grad_norm(parameters: &[Tensor]) -> f64 {
+    unique_parameters(parameters.to_vec())
+        .iter()
+        .map(|p| {
+            p.node.borrow().grad.as_ref().map_or(0.0, |g| {
+                g.iter().map(|&v| f64::from(v).powi(2)).sum::<f64>()
+            })
+        })
+        .sum::<f64>()
+        .sqrt()
+}
+
 /// Rescale all unique parameter gradients if their combined L2 norm exceeds max_norm.
 /// Returns the original norm. Panics before mutation for nonfinite gradients
 /// or a negative/nonfinite limit.
@@ -18,15 +31,7 @@ pub fn clip_grad_norm(parameters: &[Tensor], max_norm: f32) -> f64 {
         "invalid gradient norm limit"
     );
     let parameters = unique_parameters(parameters.to_vec());
-    let norm = parameters
-        .iter()
-        .map(|p| {
-            p.node.borrow().grad.as_ref().map_or(0.0, |g| {
-                g.iter().map(|&v| f64::from(v).powi(2)).sum::<f64>()
-            })
-        })
-        .sum::<f64>()
-        .sqrt();
+    let norm = grad_norm(&parameters);
     assert!(norm.is_finite(), "gradient norm is nonfinite");
     if norm > f64::from(max_norm) {
         let scale = f64::from(max_norm) / norm;
@@ -37,6 +42,24 @@ pub fn clip_grad_norm(parameters: &[Tensor], max_norm: f32) -> f64 {
         }
     }
     norm
+}
+
+/// Clamp each unique parameter gradient to [-limit, limit].
+/// Reject invalid limits or nonfinite gradients before mutating anything.
+pub fn clip_grad_value(parameters: &[Tensor], limit: f32) {
+    assert!(
+        limit.is_finite() && limit >= 0.0,
+        "invalid gradient value limit"
+    );
+    assert!(
+        grad_norm(parameters).is_finite(),
+        "gradient norm is nonfinite"
+    );
+    for p in unique_parameters(parameters.to_vec()) {
+        if let Some(g) = &mut p.node.borrow_mut().grad {
+            g.mapv_inplace(|v| v.clamp(-limit, limit));
+        }
+    }
 }
 
 fn validate_learning_rate(lr: f32) {
@@ -140,6 +163,20 @@ impl AdamW {
     pub fn set_learning_rate(&mut self, lr: f32) {
         validate_learning_rate(lr);
         self.lr = lr;
+    }
+
+    /// Get the decoupled weight-decay coefficient.
+    pub fn weight_decay(&self) -> f32 {
+        self.weight_decay
+    }
+
+    /// Set a finite nonnegative weight decay without resetting moments.
+    pub fn set_weight_decay(&mut self, weight_decay: f32) {
+        assert!(
+            weight_decay.is_finite() && weight_decay >= 0.0,
+            "invalid weight decay"
+        );
+        self.weight_decay = weight_decay;
     }
 }
 
