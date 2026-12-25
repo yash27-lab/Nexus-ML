@@ -1,5 +1,36 @@
 use crate::Tensor;
 
+/// Fraction of labels among each row's k highest logits, with ties by class index.
+pub fn top_k_accuracy(logits: &Tensor, labels: &[usize], k: usize) -> f32 {
+    let data = logits
+        .data()
+        .into_dimensionality::<ndarray::Ix2>()
+        .expect("prediction requires a logits matrix");
+    assert!(k > 0 && k <= data.ncols(), "invalid top-k");
+    assert!(
+        !labels.is_empty() && labels.len() == data.nrows(),
+        "one label required per row"
+    );
+    assert!(
+        labels.iter().all(|&label| label < data.ncols()),
+        "class index out of range"
+    );
+    assert!(data.iter().all(|v| v.is_finite()), "logits must be finite");
+    let correct = data
+        .outer_iter()
+        .zip(labels)
+        .filter(|(row, label)| {
+            let value = row[**label];
+            row.iter()
+                .enumerate()
+                .filter(|(i, v)| **v > value || (**v == value && *i < **label))
+                .count()
+                < k
+        })
+        .count();
+    correct as f32 / labels.len() as f32
+}
+
 /// Count actual-class rows and predicted-class columns for each sample.
 pub fn confusion_matrix(logits: &Tensor, labels: &[usize]) -> ndarray::Array2<usize> {
     let predictions = predict_classes(logits);
