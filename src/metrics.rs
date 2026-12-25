@@ -1,5 +1,13 @@
 use crate::Tensor;
 
+/// Classify each finite binary logit using zero as the probability-0.5 threshold.
+/// The output has the same shape as the input; ties are classified positive.
+pub fn predict_binary(logits: &Tensor) -> ndarray::ArrayD<bool> {
+    let data = logits.data();
+    assert!(data.iter().all(|v| v.is_finite()), "logits must be finite");
+    data.mapv(|v| v >= 0.0)
+}
+
 /// Fraction of labels among each row's k highest logits, with ties by class index.
 pub fn top_k_accuracy(logits: &Tensor, labels: &[usize], k: usize) -> f32 {
     let data = logits

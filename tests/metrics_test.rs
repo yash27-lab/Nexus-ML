@@ -3,6 +3,15 @@ use nexus_ml::metrics::{classification_accuracy, predict_classes};
 use nexus_ml::Tensor;
 
 #[test]
+fn binary_predictions_use_zero_threshold() {
+    let x = Tensor::new(array![[-1000.0, 0.0, 1000.0]].into_dyn(), false);
+    assert_eq!(
+        nexus_ml::metrics::predict_binary(&x),
+        array![[false, true, true]].into_dyn()
+    );
+}
+
+#[test]
 fn top_k_accuracy_resolves_ties_by_index() {
     let logits = Tensor::new(array![[2.0, 2.0, 1.0], [1.0, 3.0, 2.0]].into_dyn(), false);
     assert_eq!(nexus_ml::metrics::top_k_accuracy(&logits, &[1, 2], 1), 0.0);
