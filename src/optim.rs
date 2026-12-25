@@ -164,6 +164,20 @@ impl AdamW {
         validate_learning_rate(lr);
         self.lr = lr;
     }
+
+    /// Get the decoupled weight-decay coefficient.
+    pub fn weight_decay(&self) -> f32 {
+        self.weight_decay
+    }
+
+    /// Set a finite nonnegative weight decay without resetting moments.
+    pub fn set_weight_decay(&mut self, weight_decay: f32) {
+        assert!(
+            weight_decay.is_finite() && weight_decay >= 0.0,
+            "invalid weight decay"
+        );
+        self.weight_decay = weight_decay;
+    }
 }
 
 impl Optimizer for AdamW {

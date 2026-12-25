@@ -3,6 +3,17 @@ use nexus_ml::optim::{AdamW, Optimizer, SGD};
 use nexus_ml::Tensor;
 
 #[test]
+fn adamw_custom_decay_controls_zero_gradient_update() {
+    let x = parameter(2.0);
+    let mut opt = AdamW::new(vec![x.clone()], 0.1);
+    opt.set_weight_decay(0.5);
+    assert_eq!(opt.weight_decay(), 0.5);
+    x.scale(0.0).backward();
+    opt.step();
+    close(x.data()[[0]], 1.9);
+}
+
+#[test]
 fn gradient_value_clipping_preserves_sign() {
     let x = Tensor::new(array![1.0, 1.0, 1.0].into_dyn(), true);
     x.backward_with_grad(array![-3.0, 0.5, 4.0].into_dyn());
