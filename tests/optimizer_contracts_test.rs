@@ -3,6 +3,14 @@ use nexus_ml::optim::{AdamW, Optimizer, SGD};
 use nexus_ml::Tensor;
 
 #[test]
+fn gradient_norm_deduplicates_and_skips_missing() {
+    let a = parameter(1.0);
+    let b = parameter(1.0);
+    a.scale(3.0).backward();
+    assert_eq!(nexus_ml::optim::grad_norm(&[a.clone(), a, b]), 3.0);
+}
+
+#[test]
 fn zero_clip_limit() {
     let x = parameter(1.0);
     x.scale(5.0).backward();

@@ -9,6 +9,19 @@ fn unique_parameters(parameters: Vec<Tensor>) -> Vec<Tensor> {
         .collect()
 }
 
+/// Combined L2 norm of unique parameter gradients; missing gradients contribute zero.
+pub fn grad_norm(parameters: &[Tensor]) -> f64 {
+    unique_parameters(parameters.to_vec())
+        .iter()
+        .map(|p| {
+            p.node.borrow().grad.as_ref().map_or(0.0, |g| {
+                g.iter().map(|&v| f64::from(v).powi(2)).sum::<f64>()
+            })
+        })
+        .sum::<f64>()
+        .sqrt()
+}
+
 /// Rescale all unique parameter gradients if their combined L2 norm exceeds max_norm.
 /// Returns the original norm. Panics before mutation for nonfinite gradients
 /// or a negative/nonfinite limit.
@@ -18,15 +31,7 @@ pub fn clip_grad_norm(parameters: &[Tensor], max_norm: f32) -> f64 {
         "invalid gradient norm limit"
     );
     let parameters = unique_parameters(parameters.to_vec());
-    let norm = parameters
-        .iter()
-        .map(|p| {
-            p.node.borrow().grad.as_ref().map_or(0.0, |g| {
-                g.iter().map(|&v| f64::from(v).powi(2)).sum::<f64>()
-            })
-        })
-        .sum::<f64>()
-        .sqrt();
+    let norm = grad_norm(&parameters);
     assert!(norm.is_finite(), "gradient norm is nonfinite");
     if norm > f64::from(max_norm) {
         let scale = f64::from(max_norm) / norm;
