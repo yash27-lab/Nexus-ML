@@ -3,6 +3,14 @@ use nexus_ml::optim::{AdamW, Optimizer, SGD};
 use nexus_ml::Tensor;
 
 #[test]
+fn gradient_value_clipping_preserves_sign() {
+    let x = Tensor::new(array![1.0, 1.0, 1.0].into_dyn(), true);
+    x.backward_with_grad(array![-3.0, 0.5, 4.0].into_dyn());
+    nexus_ml::optim::clip_grad_value(std::slice::from_ref(&x), 2.0);
+    assert_eq!(x.grad().unwrap(), array![-2.0, 0.5, 2.0].into_dyn());
+}
+
+#[test]
 fn gradient_norm_deduplicates_and_skips_missing() {
     let a = parameter(1.0);
     let b = parameter(1.0);

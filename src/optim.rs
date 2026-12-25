@@ -44,6 +44,24 @@ pub fn clip_grad_norm(parameters: &[Tensor], max_norm: f32) -> f64 {
     norm
 }
 
+/// Clamp each unique parameter gradient to [-limit, limit].
+/// Reject invalid limits or nonfinite gradients before mutating anything.
+pub fn clip_grad_value(parameters: &[Tensor], limit: f32) {
+    assert!(
+        limit.is_finite() && limit >= 0.0,
+        "invalid gradient value limit"
+    );
+    assert!(
+        grad_norm(parameters).is_finite(),
+        "gradient norm is nonfinite"
+    );
+    for p in unique_parameters(parameters.to_vec()) {
+        if let Some(g) = &mut p.node.borrow_mut().grad {
+            g.mapv_inplace(|v| v.clamp(-limit, limit));
+        }
+    }
+}
+
 fn validate_learning_rate(lr: f32) {
     assert!(
         lr.is_finite() && lr >= 0.0,
