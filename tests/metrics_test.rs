@@ -3,6 +3,15 @@ use nexus_ml::metrics::{classification_accuracy, predict_classes};
 use nexus_ml::Tensor;
 
 #[test]
+fn binary_accuracy_measures_mixed_predictions() {
+    let x = Tensor::new(array![-1.0, 0.0, 2.0, -2.0].into_dyn(), false);
+    assert_eq!(
+        nexus_ml::metrics::binary_accuracy(&x, &array![false, true, false, false].into_dyn()),
+        0.75
+    );
+}
+
+#[test]
 fn binary_predictions_use_zero_threshold() {
     let x = Tensor::new(array![[-1000.0, 0.0, 1000.0]].into_dyn(), false);
     assert_eq!(

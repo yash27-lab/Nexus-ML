@@ -1,5 +1,25 @@
 use crate::Tensor;
 
+/// Fraction of binary predictions matching boolean targets.
+pub fn binary_accuracy(logits: &Tensor, targets: &ndarray::ArrayD<bool>) -> f32 {
+    let predictions = predict_binary(logits);
+    assert_eq!(
+        predictions.shape(),
+        targets.shape(),
+        "binary accuracy shape mismatch"
+    );
+    assert!(
+        !predictions.is_empty(),
+        "binary accuracy requires nonempty inputs"
+    );
+    predictions
+        .iter()
+        .zip(targets.iter())
+        .filter(|(p, t)| p == t)
+        .count() as f32
+        / predictions.len() as f32
+}
+
 /// Classify each finite binary logit using zero as the probability-0.5 threshold.
 /// The output has the same shape as the input; ties are classified positive.
 pub fn predict_binary(logits: &Tensor) -> ndarray::ArrayD<bool> {
