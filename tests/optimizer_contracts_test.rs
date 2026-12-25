@@ -3,6 +3,16 @@ use nexus_ml::optim::{AdamW, Optimizer, SGD};
 use nexus_ml::Tensor;
 
 #[test]
+fn invalid_decay_does_not_change_optimizer() {
+    let mut opt = AdamW::new(vec![], 0.1);
+    let original = opt.weight_decay();
+    let result =
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| opt.set_weight_decay(-1.0)));
+    assert!(result.is_err());
+    assert_eq!(opt.weight_decay(), original);
+}
+
+#[test]
 fn value_clipping_rejects_nonfinite_without_partial_update() {
     let a = parameter(1.0);
     let b = parameter(1.0);
