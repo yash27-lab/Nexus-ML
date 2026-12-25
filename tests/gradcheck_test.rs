@@ -6,6 +6,21 @@ use nexus_ml::gradcheck::assert_grad_check;
 use nexus_ml::Tensor;
 
 #[test]
+fn flatten_noncontiguous_matrix() {
+    let x = Tensor::new(
+        ndarray::array![[1.0, 2.0], [3.0, 4.0]]
+            .reversed_axes()
+            .into_dyn(),
+        true,
+    );
+    assert_eq!(
+        x.flatten().data(),
+        ndarray::array![1.0, 3.0, 2.0, 4.0].into_dyn()
+    );
+    assert_grad_check("strided_flatten", &[x], |x| x[0].flatten());
+}
+
+#[test]
 fn gradcheck_flatten() {
     let x = t((2, 2), vec![1.0, 2.0, 3.0, 4.0]);
     assert_eq!(x.flatten().shape(), vec![4]);
