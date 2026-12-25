@@ -3,6 +3,16 @@ use nexus_ml::optim::{AdamW, Optimizer, SGD};
 use nexus_ml::Tensor;
 
 #[test]
+fn gradient_norm_handles_large_finite_values() {
+    let x = parameter(1.0);
+    x.scale(f32::MAX).backward();
+    assert_eq!(
+        nexus_ml::optim::grad_norm(std::slice::from_ref(&x)),
+        f64::from(f32::MAX)
+    );
+}
+
+#[test]
 fn adamw_custom_decay_controls_zero_gradient_update() {
     let x = parameter(2.0);
     let mut opt = AdamW::new(vec![x.clone()], 0.1);
